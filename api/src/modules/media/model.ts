@@ -16,6 +16,9 @@ const mediaAssetSchema = new Schema(
     status: { type: String, enum: MEDIA_STATUSES, default: 'SHORT_TERM' },
     promotedAt: { type: Date, default: null },
     purgeAfter: { type: Date, default: null },
+    sourceProvider: { type: String, enum: MEDIA_PROVIDERS, default: null },
+    sourcePublicId: { type: String, default: null },
+    errorCode: { type: String, default: null },
   },
   { timestamps: true, collection: 'media_assets' },
 );

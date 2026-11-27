@@ -3,11 +3,18 @@ import { createApp } from './app';
 import { env } from './core/config';
 import { connectDb, disconnectDb, ensureIndexes } from './core/db';
 import { logger } from './core/logger';
+import { registerJob, startJobRunner, stopJobRunner } from './jobs/runner';
+import { sweepUnawardedRuns } from './modules/ai/service';
+import { purgeExpiredMedia } from './modules/media/service';
 
 async function bootstrap(): Promise<void> {
   await connectDb();
   const indexCounts = await ensureIndexes();
   logger.info({ indexCounts }, 'indexes ready');
+
+  registerJob('ai-award-sweeper', env.AI_AWARD_SWEEP_MS, sweepUnawardedRuns);
+  registerJob('media-retention', 60 * 60 * 1000, () => purgeExpiredMedia());
+  startJobRunner();
 
   const app = createApp();
   const server: Server = app.listen(env.PORT, () => {
@@ -16,6 +23,7 @@ async function bootstrap(): Promise<void> {
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
+    stopJobRunner();
     server.close(() => {
       void disconnectDb()
         .then(() => process.exit(0))

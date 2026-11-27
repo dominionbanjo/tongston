@@ -37,8 +37,11 @@ const envSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   AI_TOKENS_PER_RUN: z.coerce.number().int().nonnegative().default(5),
   AI_HOURLY_QUOTA: z.coerce.number().int().positive().default(20),
+  AI_MOCK_LATENCY_MS: z.coerce.number().int().nonnegative().default(300),
+  AI_AWARD_SWEEP_MS: z.coerce.number().int().nonnegative().default(60_000),
   OPENAI_API_KEY: z.string().optional().default(''),
   OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
+  OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
 
   STORAGE_DRIVER: z.enum(['mock', 'cloudinary', 's3']).default('mock'),
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
@@ -49,9 +52,14 @@ const envSchema = z.object({
   AWS_ACCESS_KEY_ID: z.string().optional().default(''),
   AWS_SECRET_ACCESS_KEY: z.string().optional().default(''),
   MEDIA_PURGE_SOURCE: booleanString.default('false'),
+  MEDIA_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
+  MEDIA_PURGE_AFTER_DAYS: z.coerce.number().int().positive().default(7),
+  PUBLIC_BASE_URL: z.string().url().default('http://localhost:4000'),
 
   TOKENS_PER_USDT: z.coerce.number().int().positive().default(100),
   TOKENS_PER_ETH: z.coerce.number().int().positive().default(20000),
+  MIN_CONVERSION_TOKENS: z.coerce.number().int().positive().default(100),
+  CONVERSION_SETTLE_MS: z.coerce.number().int().nonnegative().default(1000),
 
   DEMO_ADMIN_EMAIL: z.string().email().default('admin@tworld.test'),
   DEMO_ADMIN_PASSWORD: z.string().min(8).default('change-me'),

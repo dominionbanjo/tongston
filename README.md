@@ -1,104 +1,140 @@
 # T-World Module Service
 
-Backend for the Tongston full stack assessment: a TypeScript Express API on MongoDB with
-content CRUD, and the foundation for the AI summarisation, token ledger and media flows.
+A TypeScript Express API on MongoDB and a React admin UI for the Tongston full
+stack assessment: content CRUD, AI summarisation with a real timeout and an
+honest fallback, a five-token award written once inside a transaction, an
+append-only token ledger with convert and withdraw, and a Cloudinary-to-S3
+storage flow that runs entirely on mock drivers.
 
-This branch (`foundation-and-content`) delivers stage 1 and 2 of the build plan: the app
-skeleton, environment config, the six data models with their indexes, JWT auth with roles,
-the seed script, and the content module with search, tags, pagination, soft delete and
-ownership rules.
+The backend is complete through the assessment brief. The UI is a responsive
+Vite SPA built on shadcn/ui primitives and TanStack Query.
+
+> **Live URL:** not deployed from this machine (no Render/Atlas/Vercel
+> credentials in the build environment). The blueprint, env list and Docker
+> stack are ready; see [Deployment](#deployment). The demo was verified locally
+> with `docker compose up`. The walkthrough is in
+> [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Stack
 
-- Node 22, TypeScript, Express 4, Mongoose 8
-- MongoDB 7 running as a single node replica set (`rs0`) so transactions work
-- zod for env, body, query and param validation
-- JWT access and refresh tokens, bcrypt password hashes at cost 12
-- pino structured logs with a request id per request
-- Jest and Supertest against a real in-memory MongoDB replica set
-
-## Layout
-
-```
-api/
-  src/
-    core/
-      config.ts        zod env parsing, fail fast
-      db.ts            connection, index creation, ping
-      errors.ts        AppError and the frozen error code table
-      logger.ts        pino logger with redaction
-      http/            async handler, response envelope helpers
-      middleware/      request id, request log, auth, role, validate, rate limit, errors
-      auth/            token signing, password hashing, ownership helper
-    modules/
-      auth/            register, login, refresh, me
-      users/           admin user list and manual token grant
-      content/         the content module (model, repo, service, controller, routes)
-      ai/              ai_runs model (the run flow lands in stage 3)
-      tokens/          token_transactions and contract_conversions models, ledger helpers
-      media/           media_assets model (upload and promote land in stage 4)
-      health/          liveness and readiness
-    app.ts             middleware order and routers
-    server.ts          bootstrap, indexes, graceful shutdown
-  scripts/seed.ts      idempotent demo seed
-  tests/               integration and unit suites
-  Dockerfile
-docker-compose.yml     mongo replica set, init step and the API
-.env.example           every variable the app reads
-```
-
-`web/` (the Vite React admin UI) is stage 5 of the plan. Task 1 suggests starting the
-frontend from `nextjs-boilerplate`; the build plan resolves that by using the boilerplate
-only for palette and Tailwind conventions while the app itself stays Vite + React.
+| Layer | Choice |
+| --- | --- |
+| API | Node 22, TypeScript, Express 4, Mongoose 8 |
+| Database | MongoDB 7, single node replica set `rs0` so transactions work |
+| Validation | zod on every body, query and param |
+| Auth | JWT access (30m) and rotating refresh (7d); role loaded from Mongo on every request |
+| AI | Provider interface: deterministic mock (default), OpenAI adapter behind env |
+| Storage | StorageProvider interface: Cloudinary, S3 and disk-backed mock drivers |
+| Jobs | In-process timers/interval runner: conversion settlement, AI award sweeper, media retention |
+| Web | Vite 6, React 18, TypeScript, Tailwind, shadcn/ui, Radix, TanStack Query, React Router |
+| Tests | Jest, Supertest, `mongodb-memory-server` replica set |
 
 ## Quick start
 
 ```bash
 cp .env.example .env          # replace the two JWT secrets with 32+ byte values
-docker compose up -d mongo mongo-init
-cd api && npm ci
-npm run seed
-npm run dev                   # http://localhost:4000
-```
-
-Or run the whole stack in Docker:
-
-```bash
-cp .env.example .env
-docker compose up --build -d
+docker compose up --build -d  # mongo replica set + init + API + web
 docker compose run --rm api node dist/scripts/seed.js
 ```
 
-Check it:
+Open `http://localhost:8080` (web), `http://localhost:4000/health/ready` (API) and
+`http://localhost:4000/docs` (Swagger UI).
+
+Run the API directly instead:
 
 ```bash
-curl http://localhost:4000/health/live
-curl http://localhost:4000/health/ready
-curl -X POST http://localhost:4000/api/v1/auth/login \
-  -H 'content-type: application/json' \
-  -d '{"email":"admin@tworld.test","password":"change-me"}'
+docker compose up -d mongo mongo-init
+cd api && npm ci && npm run seed && npm run dev
+cd web && npm ci && npm run dev   # http://localhost:5173, proxies /api and /mock-media
 ```
 
-Seeded accounts: `admin@tworld.test` (admin, 100 tokens) and `tunde@tworld.test` (user,
-25 tokens). Passwords come from `DEMO_ADMIN_PASSWORD` and `DEMO_USER_PASSWORD`.
+Seeded accounts:
 
-## Scripts
+| Account | Email | Password | Role | Starting balance |
+| --- | --- | --- | --- | --- |
+| Ada | `admin@tworld.test` | `change-me` (`DEMO_ADMIN_PASSWORD`) | admin | 100 |
+| Tunde | `tunde@tworld.test` | `change-me` (`DEMO_USER_PASSWORD`) | user | 25 |
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | tsx watch server |
-| `npm run build` | compile to `dist/` |
-| `npm start` | run the compiled server |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | eslint over src, scripts and tests |
-| `npm test` | jest, in band, with an in-memory replica set |
-| `npm run seed` | reset the demo data |
+The seed also loads 12 content items, 6 AI runs (4 succeeded, 1 fallback, 1
+timeout), 8 ledger rows, 2 conversions (one confirmed USDT, one pending ETH) and
+2 media assets (one short term, one long term). Re-running it resets that state.
+
+## Architecture
+
+```
+web (Vite SPA, shadcn/ui, TanStack Query)
+        |  HTTPS, Bearer JWT, x-request-id
+        v
+Express app
+  helmet + CSP · CORS allowlist · compression · request id · pino
+  per-user response cache · rate limit · auth · role · zod · controller
+        |
+        v
+  services (content, ai, tokens, media, auth, users)
+     |                 |                  |
+     v                 v                  v
+  Mongo           AI provider        Storage provider
+  (replica set)   mock | openai      cloudinary | s3 | mock
+        |
+        v
+  in-process jobs (settle conversion, award sweeper, media retention)
+```
+
+### API layout
+
+```
+api/src/
+  core/
+    config.ts        zod env parsing, fail fast
+    db.ts            connection, index creation, ping
+    cache.ts         per-user GET cache + invalidation
+    transaction.ts   withTransaction + transient retry
+    money.ts         integer minor units and decimal formatting
+    errors.ts        AppError and the frozen error code table
+    http/            async handler, response envelope
+    middleware/      request id, log, auth, role, validate, rate limit, errors
+  modules/
+    auth/            register, login, refresh, me
+    users/           admin users and manual grant
+    content/         content model, repo, service, controller, routes
+    ai/              run model, providers, prompts, service
+    tokens/          ledger, conversions, service, admin audit
+    media/           assets, providers, promote, retention
+    health/          live and ready
+  jobs/              settlement timer + periodic job runner
+  scripts/seed.ts    idempotent demo state
+  scripts/reconcile.ts  ledger proof, non-zero exit on drift
+  openapi.yaml       OpenAPI 3.1 contract, served at /openapi.yaml and /docs
+```
+
+### Web layout
+
+```
+web/src/
+  components/ui/           shadcn primitives (button, card, dialog, select, tabs, table…)
+  components/shared/
+    layout/                AppShell, Sidebar, Header, mobile Sheet nav, Logo
+    data-display/          DataTable (table → cards), StatusBadge, StatCard, EmptyData
+    navigation/            PageHeader, Pagination, route guards
+    form/                  FormField
+    modals/                ConfirmDialog
+  modules/
+    auth/                  AuthProvider, authApi, LoginPage
+    content/               contentApi, ContentTable, ContentFormDialog, list/detail pages
+    ai/                    aiApi, AiPanel, RunTable, RunsPage
+    tokens/                tokensApi, LedgerTable, ConversionTable, wallet/convert/withdraw
+    media/                 mediaApi, MediaTable, upload + promote page
+    admin/                 adminApi, UsersPage, GrantTokensDialog
+  lib/                     api-client, query-client keys, formatters, cn
+  types/api.ts             the one typed contract
+  app/                     router, providers, 404
+```
 
 ## API
 
-Base path `/api/v1`. Success is `{ data, meta: { requestId, ... } }`, failure is
-`{ error: { code, message, details, requestId } }`. List responses add `page`, `limit`,
-`total` and `totalPages` to `meta`. Every response carries `X-Request-Id`.
+Base path `/api/v1`. Success is `{ data, meta: { requestId, ...pagination } }`;
+failure is `{ error: { code, message, details, requestId } }`. Every response
+carries `X-Request-Id`; cached reads add `X-Cache: HIT|MISS` and `Age`.
 
 | Method | Path | Role | Purpose |
 | --- | --- | --- | --- |
@@ -106,66 +142,119 @@ Base path `/api/v1`. Success is `{ data, meta: { requestId, ... } }`, failure is
 | POST | `/auth/login` | public | email and password, return tokens |
 | POST | `/auth/refresh` | public | rotate the refresh token |
 | GET | `/auth/me` | any | profile and balance |
-| GET | `/admin/users` | admin | list users with balances, page and search |
-| POST | `/admin/users/:id/tokens` | admin | manual token grant (source MANUAL) |
-| POST | `/content` | admin | create an item |
+| GET | `/admin/users` | admin | users with balances, page and search |
+| POST | `/admin/users/:id/tokens` | admin | manual grant, source MANUAL |
+| POST | `/content` | admin | create content |
 | GET | `/content` | any | list with `q`, `tag`, `page`, `limit`, `sort` |
-| GET | `/content/:id` | any | one item plus its latest AI run summary |
+| GET | `/content/:id` | any | one item plus its latest AI run |
 | PATCH | `/content/:id` | admin or owner | edit title, body or tags |
 | DELETE | `/content/:id` | admin | soft delete |
-| GET | `/health/live` | public | process is up |
-| GET | `/health/ready` | public | pings Mongo, 503 when it is down |
+| POST | `/content/:id/ai/summarize` | any | summary, fallback and 5-token award |
+| GET | `/ai/runs` | any | run history (admin may filter by `userId`) |
+| GET | `/ai/runs/:id` | owner or admin | one run |
+| GET | `/tokens/balance` | any | balance, lifetime earned, lifetime converted |
+| GET | `/tokens/history` | any | ledger page, filter by type and date |
+| GET | `/tokens/conversions` | any | conversion list with statuses |
+| POST | `/tokens/convert` | any | convert tokens to `MOCK_USDT` or `MOCK_ETH` |
+| POST | `/tokens/withdraw` | any | withdraw a confirmed conversion |
+| GET | `/admin/tokens/ledger` | admin | all users, for audit |
+| POST | `/admin/tokens/reconcile` | admin | compare cached balances to the ledger |
+| POST | `/media/upload` | any | multipart upload to short term storage |
+| GET | `/media?contentId=` | any | assets for a content item |
+| GET | `/media/:id` | owner or admin | asset metadata |
+| POST | `/media/:id/promote` | admin | copy to long term storage |
+| GET | `/health/live` · `/health/ready` | public | liveness · Mongo ping |
 
-Error codes are fixed by the spec (appendix A): `VALIDATION_ERROR 422`, `UNAUTHENTICATED
-401`, `FORBIDDEN 403`, `NOT_FOUND 404`, `EMAIL_IN_USE 409`, `INSUFFICIENT_TOKENS 409`,
-`RATE_LIMITED 429`, `INTERNAL_ERROR 500`, and the rest of the table in `core/errors.ts`.
+Full contract: [`api/openapi.yaml`](api/openapi.yaml), served at `/docs` and
+`/openapi.yaml`.
 
-### Content list
+Error codes are fixed by the spec appendix A: `VALIDATION_ERROR 422`,
+`UNAUTHENTICATED 401`, `FORBIDDEN 403`, `NOT_FOUND 404`, `EMAIL_IN_USE 409`,
+`INSUFFICIENT_TOKENS 409`, `BELOW_MIN_CONVERSION 422`,
+`CONVERSION_NOT_SETTLED 409`, `ALREADY_WITHDRAWN 409`, `AI_QUOTA_EXCEEDED 429`,
+`AI_PROVIDER_ERROR 502`, `MEDIA_TOO_LARGE 413`, `UNSUPPORTED_MEDIA_TYPE 415`,
+`CHECKSUM_MISMATCH 500`, `RATE_LIMITED 429`, `CONFLICT 409`,
+`INTERNAL_ERROR 500`.
 
-```
-GET /content?q=ledger&tag=engineering&page=1&limit=20&sort=-createdAt
-```
+## Token economy
 
-`q` uses the Mongo text index over `title` (weight 5) and `body`. `tag` is an exact,
-lowercased match. `sort` accepts `-createdAt`, `createdAt`, `-updatedAt`, `updatedAt`,
-`title`, `-title`. Every sort ends with `_id` ascending so paging is deterministic.
-Soft deleted rows are excluded everywhere; `DELETE` only sets `deletedAt`.
+- Tokens are integers and can never go negative.
+- A successful AI run pays a flat 5 tokens once, inside a transaction, with one
+  `EARN` ledger row and idempotency key `ai:<runId>`.
+- Timeout and provider 5xx return an extractive fallback with `tokensAwarded: 0`
+  and `degraded: true`; a provider 4xx is `FAILED` and HTTP 502.
+- Rates live in config: `MOCK_USDT` 100 tokens/unit, `MOCK_ETH` 20,000. Minimum
+  conversion 100 tokens. Amounts are computed in integer minor units and
+  formatted as strings (USDT 2 places, ETH 6).
+- Conversion conditionally debits (`tokenBalance >= amount`) inside a
+  transaction, writes the `CONVERT` row and the conversion, and settles
+  PENDING → CONFIRMED after about a second.
+- Withdrawal is allowed only for the owner's `CONFIRMED` conversion. A replay
+  returns `409 ALREADY_WITHDRAWN` with the original hash, never a second hash.
+- `WITHDRAW` rows are `unit: ASSET`, carry amount in asset minor units, and
+  leave `balanceAfter` at the unchanged token balance. This is the one place the
+  ledger mixes units, written down so nobody "fixes" it into a double debit.
 
-### Auth
+### Caching
 
-Access tokens last 30 minutes, refresh tokens 7 days. The refresh token is stored as a
-sha256 digest and rotated on every use, so a replayed token is refused. The role is read
-from the database on every request, never trusted from the token.
+Read endpoints use a small per-user, per-URL in-process cache with a short TTL
+(`core/cache.ts`): balance 5s, history and runs 10s, content and admin ledger
+15s, media 20–30s. The cache key includes the user id, so one wallet can never
+serve another. Any successful write clears the cache after the response is sent.
+Cached responses still carry the current request id and expose `X-Cache: HIT`.
+The browser is told `Cache-Control: no-store`, so the copy on the wire is never
+reused by a proxy.
+
+### Rate limits and security
+
+| Surface | Budget |
+| --- | --- |
+| Register | 5 per IP per hour |
+| Login | 10 per IP+email per 15 minutes |
+| Refresh | 30 per IP per 15 minutes |
+| General API | 300 per 15 minutes per IP |
+| AI runs | `AI_HOURLY_QUOTA` (20) per user per hour, plus a service check |
+| Convert / withdraw | 10 per user per minute |
+| Media upload | 30 per user per hour |
+| Admin audit | 60 per admin per minute |
+
+Helmet (CSP for Swagger UI, cross-origin resource policy for mock media), CORS
+allowlist, 1 MB JSON body limit, 10 MB upload limit with a MIME allowlist,
+`express-mongo-sanitize`, `hpp` for parameter pollution, zod validation on every
+input, bcrypt cost 12, rotating refresh tokens stored as sha256 digests, role read
+from the database on every request, ownership checks in the service, and an error
+handler that never leaks internals.
 
 ## Data model and indexes
-
-All collections use `createdAt` and `updatedAt`. Object ids are exposed as `id`.
 
 | Collection | Key indexes |
 | --- | --- |
 | `users` | unique `email`, `role` |
-| `content_items` | text on `title` and `body`, `tags + createdAt`, `createdBy + createdAt`, partial index on live rows (`deletedAt: null`) |
+| `content_items` | text on `title` and `body`; `tags + createdAt`; `createdBy + createdAt`; partial live-only |
 | `ai_runs` | `userId + createdAt`, `contentId + createdAt`, `status + createdAt` |
 | `token_transactions` | unique sparse `idempotencyKey`, `userId + createdAt`, `referenceId` |
-| `contract_conversions` | unique `txHashMock`, `userId + createdAt`, `status` |
+| `contract_conversions` | unique `txHashMock`, unique sparse `idempotencyKey`, `userId + createdAt`, `status` |
 | `media_assets` | `ownerId + createdAt`, `status + purgeAfter` |
 
-Indexes are created explicitly by `ensureIndexes()` on boot and in the seed, and the test
-suite asserts every one of them from `getIndexes()`.
+`ensureIndexes()` runs on boot and in the seed, and the test suite asserts every
+index from `getIndexes()`.
 
-## Ledger foundation
+## Scripts
 
-`modules/tokens/ledger.service.ts` exposes `awardTokens()` and `debitTokens()`. Both move
-the cached balance and insert the ledger row inside one MongoDB transaction, and both take
-an idempotency key so a retry returns the stored result instead of writing twice.
-`debitTokens` uses a conditional update (`tokenBalance >= amount`) which is the concurrency
-guard the conversion flow will rely on. The admin manual grant is the first consumer.
+API (`cd api`):
 
-## Environment
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | tsx watch server |
+| `npm run build` / `npm start` | compile / run the build |
+| `npm run typecheck` / `npm run lint` | gates |
+| `npm test` | jest, in band, in-memory replica set |
+| `npm run test:coverage` | the same with coverage |
+| `npm run seed` / `npm run reset-demo` | reset the demo state |
+| `npm run reconcile` | prove balances; exits 1 on drift |
 
-Every variable is validated by zod at boot; a bad value stops the process with a readable
-message. See `.env.example` for the full list. The two JWT secrets must be at least 32
-characters, and `MONGODB_URI` must point at a replica set for the token flows.
+Web (`cd web`): `npm run dev`, `npm run typecheck`, `npm run build`,
+`npm run preview`.
 
 ## Tests
 
@@ -173,15 +262,50 @@ characters, and `MONGODB_URI` must point at a replica set for the token flows.
 cd api && npm test
 ```
 
-The suite boots one in-memory MongoDB replica set per file (`mongodb-memory-server`), so it
-needs no local Docker and no cloud keys. It covers the auth flows and role changes,
-content CRUD and search, index creation, the seed, the ledger helpers (including two
-parallel full-balance debits where only one can win) and the request log line.
+13 suites, 92 tests: auth and role changes, content CRUD/search/pagination/RBAC,
+every model index, the seed, the ledger race, conversion and settlement,
+withdraw replay, reconcile drift, AI success/timeout/fallback/4xx/quota, media
+upload/MIME/size/promote/checksum/retention, the response cache and its
+invalidation, security headers, and the OpenAPI contract.
 
-## Known limitations
+CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, unit,
+integration, build for the API, then seeds and reconciles against a real replica
+set; the web job runs typecheck and build.
 
-- The AI summarisation, conversion, withdrawal and media flows are later stages; their
-  models and indexes exist now so those stages do not migrate anything.
-- The seed covers the foundation slice (two users, twelve content items). Runs, ledger rows,
-  conversions and media seed data arrive with their modules.
-- The frontend (`web/`) is stage 5.
+## Deployment
+
+1. **Database:** MongoDB Atlas M0 with `MONGODB_URI` including `replicaSet=...`.
+2. **API:** Render blueprint [`render.yaml`](render.yaml) (Docker, `api/Dockerfile`,
+   health `/health/ready`). Set `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
+   `MONGODB_URI`, `CORS_ORIGINS`, `PUBLIC_BASE_URL`, demo passwords.
+   Run `npm run seed:prod` once from the Render shell.
+3. **Web:** Vercel with root `web/`, or the nginx image from `web/Dockerfile`.
+   Set `VITE_API_BASE_URL=https://<api-host>/api/v1` on Vercel (the nginx image
+   proxies `/api` itself, so it can stay empty).
+4. Set `PUBLIC_BASE_URL` on the API to its public URL so mock media links resolve.
+
+Never commit `.env`; every secret is read from the environment and validated by
+zod at boot.
+
+## Known limitations and next steps
+
+- No real chain, wallets, custody or gas. Conversion and withdrawal write local
+  records with a correctly shaped mock hash.
+- No email verification, password reset or multi-tenancy.
+- The cache and the job runner are in-process, which is fine for one instance
+  and stated rather than hidden. A multi-instance deploy would move the cache to
+  Redis and the jobs to a queue.
+- The mock storage driver keeps bytes on the API's disk; real Cloudinary/S3
+  adapters are selected by `STORAGE_DRIVER`.
+- Virus scanning, CDN invalidation and reverse conversion are out of scope.
+- The Web3 signature stretch was not built; the brief marks it optional.
+- A recorded demo video was not produced in this environment; the script and the
+  checklist are in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+## Decisions
+
+- [ADR 0001: append-only ledger](docs/adr/0001-append-only-ledger.md)
+- [ADR 0002: provider adapters and honest mocks](docs/adr/0002-provider-adapters.md)
+- [ADR 0003: transaction strategy](docs/adr/0003-transaction-strategy.md)
+- [ADR 0004: idempotency keys](docs/adr/0004-idempotency.md)
+- [ADR 0005: Vite SPA with shadcn/ui](docs/adr/0005-frontend-stack.md)

@@ -46,12 +46,20 @@ const contractConversionSchema = new Schema(
     txHashMock: { type: String, required: true, unique: true },
     status: { type: String, enum: CONVERSION_STATUSES, default: 'PENDING' },
     withdrawalTxHash: { type: String, default: null },
+    network: { type: String, default: null },
+    withdrawnAt: { type: Date, default: null },
+    idempotencyKey: { type: String, default: null },
+    errorCode: { type: String, default: null },
   },
   { timestamps: true, collection: 'contract_conversions' },
 );
 
 contractConversionSchema.index({ userId: 1, createdAt: -1 }, { name: 'conversions_user_created' });
 contractConversionSchema.index({ status: 1 }, { name: 'conversions_status' });
+contractConversionSchema.index(
+  { idempotencyKey: 1 },
+  { name: 'conversions_idempotency_unique', unique: true, sparse: true },
+);
 
 export type TokenTransactionAttributes = InferSchemaType<typeof tokenTransactionSchema>;
 export type TokenTransactionDocument = HydratedDocument<TokenTransactionAttributes>;

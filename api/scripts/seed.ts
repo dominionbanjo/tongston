@@ -14,6 +14,11 @@ import { ContentModel } from '../src/modules/content/model';
 import { AiRunModel } from '../src/modules/ai/model';
 import { ContractConversionModel, TokenTransactionModel } from '../src/modules/tokens/model';
 import { MediaAssetModel } from '../src/modules/media/model';
+import { mockMediaRoot } from '../src/modules/media/providers/mock';
+import { Types } from 'mongoose';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 type SeedContent = { title: string; body: string; tags: string[] };
 
@@ -84,8 +89,34 @@ export type SeedSummary = {
   adminEmail: string;
   userEmail: string;
   contentItems: number;
+  runs: number;
+  ledgerRows: number;
+  conversions: number;
+  mediaAssets: number;
   balances: { admin: number; user: number };
 };
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+function ago(days: number, hours = 0): Date {
+  return new Date(Date.now() - days * DAY - hours * HOUR);
+}
+
+function mockHash(seed: string): string {
+  // Deterministic demo hash, same shape as a real 32 byte transaction hash.
+  const base = Buffer.from(seed).toString('hex').padEnd(64, '0');
+  return `0x${base.slice(0, 64)}`;
+}
+
+async function writeMockSamples(assets: Array<{ key: string; bucket: string; body: Buffer }>): Promise<void> {
+  if (env.STORAGE_DRIVER !== 'mock') return;
+  for (const sample of assets) {
+    const target = path.join(mockMediaRoot(), sample.bucket, ...sample.key.split('/'));
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, sample.body).catch(() => undefined);
+  }
+}
 
 export async function seedDatabase(options: { connect?: boolean; log?: boolean } = {}): Promise<SeedSummary> {
   const { connect = true, log = true } = options;
@@ -143,12 +174,224 @@ export async function seedDatabase(options: { connect?: boolean; log?: boolean }
       createdBy: admin._id,
     })),
   );
+  const contentIds = inserted.map((item) => item._id);
+  const contentAt = (index: number) => CONTENT[index % CONTENT.length]!;
+
+  // --- Runs: four successes, one fallback, one timeout over three days -----
+  const runTimes = [ago(3, 2), ago(2, 6), ago(2, 1), ago(1, 3), ago(1, 8), ago(0, 2)];
+  const runPlan: Array<{
+    userId: Types.ObjectId;
+    status: 'SUCCEEDED' | 'FALLBACK' | 'TIMEOUT';
+    contentIndex: number;
+    tone: string;
+    length: string;
+    tokensAwarded: number;
+    latencyMs: number;
+    errorCode: string | null;
+  }> = [
+    { userId: admin._id, status: 'SUCCEEDED', contentIndex: 0, tone: 'formal', length: 'short', tokensAwarded: 5, latencyMs: 312, errorCode: null },
+    { userId: admin._id, status: 'SUCCEEDED', contentIndex: 1, tone: 'neutral', length: 'medium', tokensAwarded: 5, latencyMs: 428, errorCode: null },
+    { userId: admin._id, status: 'SUCCEEDED', contentIndex: 2, tone: 'casual', length: 'short', tokensAwarded: 5, latencyMs: 289, errorCode: null },
+    { userId: admin._id, status: 'SUCCEEDED', contentIndex: 4, tone: 'persuasive', length: 'long', tokensAwarded: 5, latencyMs: 501, errorCode: null },
+    { userId: user._id, status: 'FALLBACK', contentIndex: 5, tone: 'neutral', length: 'short', tokensAwarded: 0, latencyMs: 1840, errorCode: 'AI_PROVIDER_ERROR' },
+    { userId: user._id, status: 'TIMEOUT', contentIndex: 8, tone: 'formal', length: 'short', tokensAwarded: 0, latencyMs: env.AI_TIMEOUT_MS, errorCode: 'AI_TIMEOUT' },
+  ];
+
+  const runIds = runTimes.map(() => new Types.ObjectId());
+  const runs = runPlan.map((plan, index) => {
+    const content = contentAt(plan.contentIndex);
+    const degraded = plan.status !== 'SUCCEEDED';
+    return {
+      _id: runIds[index]!,
+      contentId: contentIds[plan.contentIndex % contentIds.length],
+      userId: plan.userId,
+      promptVersion: 'summarize.v1',
+      tone: plan.tone,
+      length: plan.length,
+      provider: 'mock',
+      model: degraded ? 'extractive-fallback' : 'mock-summarizer-v1',
+      status: plan.status,
+      output: degraded ? content.body.replace(/\s+/g, ' ').slice(0, 260) : content.body.replace(/\s+/g, ' ').slice(0, 320),
+      latencyMs: plan.latencyMs,
+      tokensAwarded: plan.tokensAwarded,
+      awardedAt: plan.tokensAwarded > 0 ? runTimes[index] : null,
+      errorCode: plan.errorCode,
+      createdAt: runTimes[index],
+      updatedAt: runTimes[index],
+    };
+  });
+  await AiRunModel.collection.insertMany(runs);
+
+  // --- Ledger: balances are proven by the rows, not just written on users --
+  const conversionUsdtId = new Types.ObjectId();
+  const conversionEthId = new Types.ObjectId();
+  const conversionUsdtKey = 'convert:seed:admin-usdt';
+  const conversionEthKey = 'convert:seed:user-eth';
+  const conversionAt = ago(0, 3);
+
+  const ledgerRows = [
+    {
+      userId: admin._id,
+      type: 'EARN',
+      source: 'MANUAL',
+      amount: 180,
+      unit: 'TOKEN',
+      balanceAfter: 180,
+      referenceId: null,
+      idempotencyKey: 'seed:manual:admin',
+      metadata: { reason: 'Seeded opening balance' },
+      createdAt: ago(3, 8),
+      updatedAt: ago(3, 8),
+    },
+    ...[0, 1, 2, 3].map((index) => ({
+      userId: admin._id,
+      type: 'EARN',
+      source: 'AI_USAGE',
+      amount: 5,
+      unit: 'TOKEN',
+      balanceAfter: 185 + index * 5,
+      referenceId: String(runs[index]!._id),
+      idempotencyKey: `ai:${String(runs[index]!._id)}`,
+      metadata: { tone: runPlan[index]!.tone, length: runPlan[index]!.length, promptVersion: 'summarize.v1' },
+      createdAt: runTimes[index],
+      updatedAt: runTimes[index],
+    })),
+    {
+      userId: admin._id,
+      type: 'CONVERT',
+      source: 'SYSTEM',
+      amount: -100,
+      unit: 'TOKEN',
+      balanceAfter: 100,
+      referenceId: String(conversionUsdtId),
+      idempotencyKey: conversionUsdtKey,
+      metadata: { toAsset: 'MOCK_USDT', exchangeRate: 100 },
+      createdAt: conversionAt,
+      updatedAt: conversionAt,
+    },
+    {
+      userId: user._id,
+      type: 'EARN',
+      source: 'MANUAL',
+      amount: 125,
+      unit: 'TOKEN',
+      balanceAfter: 125,
+      referenceId: null,
+      idempotencyKey: 'seed:manual:user',
+      metadata: { reason: 'Seeded opening balance' },
+      createdAt: ago(3, 7),
+      updatedAt: ago(3, 7),
+    },
+    {
+      userId: user._id,
+      type: 'CONVERT',
+      source: 'SYSTEM',
+      amount: -100,
+      unit: 'TOKEN',
+      balanceAfter: 25,
+      referenceId: String(conversionEthId),
+      idempotencyKey: conversionEthKey,
+      metadata: { toAsset: 'MOCK_ETH', exchangeRate: 20000 },
+      createdAt: ago(0, 1),
+      updatedAt: ago(0, 1),
+    },
+  ];
+  await TokenTransactionModel.collection.insertMany(ledgerRows);
+
+  const conversions = [
+    {
+      _id: conversionUsdtId,
+      userId: admin._id,
+      fromToken: 'TWORLD',
+      toAsset: 'MOCK_USDT',
+      tokensSpent: 100,
+      exchangeRate: 100,
+      convertedAmount: '1.00',
+      txHashMock: mockHash('seed-admin-usdt'),
+      status: 'CONFIRMED',
+      idempotencyKey: conversionUsdtKey,
+      createdAt: conversionAt,
+      updatedAt: conversionAt,
+    },
+    {
+      _id: conversionEthId,
+      userId: user._id,
+      fromToken: 'TWORLD',
+      toAsset: 'MOCK_ETH',
+      tokensSpent: 100,
+      exchangeRate: 20000,
+      convertedAmount: '0.005000',
+      txHashMock: mockHash('seed-user-eth'),
+      status: 'PENDING',
+      idempotencyKey: conversionEthKey,
+      createdAt: ago(0, 1),
+      updatedAt: ago(0, 1),
+    },
+  ];
+  await ContractConversionModel.collection.insertMany(conversions);
+
+  // --- Media: one short term, one promoted long term -----------------------
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const shortKey = `short-term/${String(admin._id)}/demo-asset/demo-short.png`;
+  const longSourceKey = `short-term/${String(admin._id)}/demo-asset/demo-long.pdf`;
+  const longKey = `media/${String(admin._id)}/demo-asset/demo-long.pdf`;
+  const checksum = (bytes: Buffer) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+  const media = [
+    {
+      ownerId: admin._id,
+      contentId: contentIds[0],
+      provider: 'CLOUDINARY',
+      publicId: shortKey,
+      url: `${env.PUBLIC_BASE_URL.replace(/\/$/, '')}/mock-media/mock-cloudinary/${shortKey}`,
+      mime: 'image/png',
+      bytes: pngBytes.byteLength,
+      checksumSha256: checksum(pngBytes),
+      status: 'SHORT_TERM',
+      sourceProvider: 'CLOUDINARY',
+      sourcePublicId: shortKey,
+      createdAt: ago(1, 4),
+      updatedAt: ago(1, 4),
+    },
+    {
+      ownerId: admin._id,
+      contentId: contentIds[1],
+      provider: 'MOCK_S3',
+      publicId: longKey,
+      url: `${env.PUBLIC_BASE_URL.replace(/\/$/, '')}/mock-media/mock-s3/${longKey}`,
+      mime: 'application/pdf',
+      bytes: pdfBytes.byteLength,
+      checksumSha256: checksum(pdfBytes),
+      status: 'LONG_TERM',
+      promotedAt: ago(1, 2),
+      purgeAfter: new Date(Date.now() + 6 * DAY),
+      sourceProvider: 'CLOUDINARY',
+      sourcePublicId: longSourceKey,
+      createdAt: ago(2, 4),
+      updatedAt: ago(1, 2),
+    },
+  ];
+  await MediaAssetModel.collection.insertMany(media);
+
+  await writeMockSamples([
+    { key: shortKey, bucket: 'mock-cloudinary', body: pngBytes },
+    { key: longKey, bucket: 'mock-s3', body: pdfBytes },
+    { key: longSourceKey, bucket: 'mock-cloudinary', body: pdfBytes },
+  ]);
 
   logger.info(
     {
       admin: { email: admin.email, role: admin.role, tokenBalance: admin.tokenBalance },
       user: { email: user.email, role: user.role, tokenBalance: user.tokenBalance },
       contentItems: inserted.length,
+      runs: runs.length,
+      ledgerRows: ledgerRows.length,
+      conversions: conversions.length,
+      mediaAssets: media.length,
     },
     'seed complete',
   );
@@ -159,6 +402,8 @@ export async function seedDatabase(options: { connect?: boolean; log?: boolean }
     console.log(`  admin: ${admin.email} (${env.DEMO_ADMIN_PASSWORD}) balance ${admin.tokenBalance}`);
     console.log(`  user:  ${user.email} (${env.DEMO_USER_PASSWORD}) balance ${user.tokenBalance}`);
     console.log(`  content items: ${inserted.length}`);
+    console.log(`  ai runs: ${runs.length}, ledger rows: ${ledgerRows.length}`);
+    console.log(`  conversions: ${conversions.length}, media assets: ${media.length}`);
     console.log('');
   }
 
@@ -166,6 +411,10 @@ export async function seedDatabase(options: { connect?: boolean; log?: boolean }
     adminEmail: admin.email,
     userEmail: user.email,
     contentItems: inserted.length,
+    runs: runs.length,
+    ledgerRows: ledgerRows.length,
+    conversions: conversions.length,
+    mediaAssets: media.length,
     balances: { admin: admin.tokenBalance, user: user.tokenBalance },
   };
 }

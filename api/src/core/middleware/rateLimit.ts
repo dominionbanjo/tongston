@@ -53,3 +53,31 @@ export const generalLimiter = limiter({
   windowMs: 15 * 60 * 1000,
   limit: 300,
 });
+
+/** Convert and withdraw: ten value movements per minute per user. */
+export const convertLimiter = limiter({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyGenerator: (req) => `${req.user?.id ?? req.ip ?? 'unknown'}:value`,
+});
+
+/** AI runs: the same budget the service enforces, so a burst is stopped early. */
+export const aiLimiter = limiter({
+  windowMs: 60 * 60 * 1000,
+  limit: env.AI_HOURLY_QUOTA,
+  keyGenerator: (req) => `${req.user?.id ?? req.ip ?? 'unknown'}:ai`,
+});
+
+/** Media uploads are writes with bytes: thirty per hour per user. */
+export const uploadLimiter = limiter({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  keyGenerator: (req) => `${req.user?.id ?? req.ip ?? 'unknown'}:upload`,
+});
+
+/** Admin audit endpoints: sixty calls a minute per admin is plenty. */
+export const adminLimiter = limiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyGenerator: (req) => `${req.user?.id ?? req.ip ?? 'unknown'}:admin`,
+});

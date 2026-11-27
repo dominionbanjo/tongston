@@ -1,0 +1,1068 @@
+openapi: 3.1.0
+info:
+  title: T-World Module Service API
+  version: 1.0.0
+  description: |
+    TypeScript Express API on MongoDB for the Tongston full stack assessment.
+
+    Content CRUD, AI summarisation with a timeout and an honest fallback, an
+    append-only token ledger with convert and withdraw, and a Cloudinary to S3
+    storage flow that runs entirely on mock drivers.
+
+    Success responses are `{ data, meta: { requestId, ...pagination } }`.
+    Failures are `{ error: { code, message, details, requestId } }`.
+
+    Reads are served from a short lived per-user response cache and expose
+    `X-Cache: HIT|MISS` with an `Age` header. Any successful write clears it.
+    Money-like writes accept an `Idempotency-Key` header. Rate limits are
+    documented per surface in the README.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local development
+  - url: https://t-world-api.onrender.com/api/v1
+    description: Example Render deployment (set the live URL after deploy)
+tags:
+  - name: Auth
+  - name: Content
+  - name: AI
+  - name: Tokens
+  - name: Media
+  - name: Admin
+  - name: Health
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account and return a token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, password]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, minLength: 2, maxLength: 120 }
+                password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthEnvelope' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthEnvelope' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthEnvelope' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current profile and balance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The authenticated user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /content:
+    get:
+      tags: [Content]
+      summary: List live content with search, tag and pagination
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: tag
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: ['-createdAt', 'createdAt', '-updatedAt', 'updatedAt', title, '-title']
+            default: '-createdAt'
+      responses:
+        '200':
+          description: A page of content items
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Content' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags: [Content]
+      summary: Create content (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 160 }
+                body: { type: string, maxLength: 50000 }
+                tags:
+                  type: array
+                  maxItems: 12
+                  items: { type: string, maxLength: 32 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Content' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /content/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ContentId'
+    get:
+      tags: [Content]
+      summary: One content item plus its latest AI run
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Content' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Content]
+      summary: Edit content (admin or owner)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 3, maxLength: 160 }
+                body: { type: string, maxLength: 50000 }
+                tags:
+                  type: array
+                  maxItems: 12
+                  items: { type: string }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Content' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Content]
+      summary: Soft delete content (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Soft deleted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /content/{id}/ai/summarize:
+    parameters:
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [AI]
+      summary: Summarise content and pay 5 tokens on success
+      description: |
+        A timeout or a provider 5xx returns HTTP 200 with status FALLBACK or
+        TIMEOUT, an extractive summary and zero tokens. A provider 4xx is stored
+        as FAILED and returns 502.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tone:
+                  type: string
+                  enum: [neutral, formal, casual, persuasive]
+                  default: neutral
+                length:
+                  type: string
+                  enum: [short, medium, long]
+                  default: short
+      responses:
+        '200':
+          description: Summary, possibly degraded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SummarizeResult' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: Provider rejected the prompt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /ai/runs:
+    get:
+      tags: [AI]
+      summary: List AI runs (own, or any for an admin with userId)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [QUEUED, RUNNING, SUCCEEDED, FALLBACK, TIMEOUT, FAILED]
+        - name: contentId
+          in: query
+          schema: { type: string }
+        - name: userId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: A page of runs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AiRun' }
+  /ai/runs/{id}:
+    get:
+      tags: [AI]
+      summary: One AI run (owner or admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AiRun' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tokens/balance:
+    get:
+      tags: [Tokens]
+      summary: Balance, lifetime earned and lifetime converted
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Wallet summary
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Balance' }
+  /tokens/history:
+    get:
+      tags: [Tokens]
+      summary: The caller's ledger page
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [EARN, CONVERT, WITHDRAW]
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: A page of ledger rows
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/LedgerRow' }
+  /tokens/convert:
+    post:
+      tags: [Tokens]
+      summary: Convert tokens to a mock asset
+      description: |
+        The debit and the CONVERT row commit together. Two parallel conversions
+        of the full balance cannot both succeed. The conversion starts PENDING
+        and a local job confirms it after about a second.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toAsset, amount]
+              properties:
+                toAsset:
+                  type: string
+                  enum: [MOCK_USDT, MOCK_ETH]
+                amount:
+                  type: integer
+                  minimum: 100
+      responses:
+        '201':
+          description: Conversion created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ConversionWithBalance' }
+        '409':
+          description: Insufficient tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/Validation'
+  /tokens/withdraw:
+    post:
+      tags: [Tokens]
+      summary: Withdraw a confirmed conversion
+      description: Replaying a withdrawal returns 409 ALREADY_WITHDRAWN with the original hash.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversionId]
+              properties:
+                conversionId: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+                network:
+                  type: string
+                  enum: [ethereum, polygon, tron]
+                  default: ethereum
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WithdrawResult' }
+        '409':
+          description: Not settled, or already withdrawn with the original hash
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tokens/conversions:
+    get:
+      tags: [Tokens]
+      summary: The caller's conversions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, CONFIRMED, WITHDRAW_PENDING, WITHDRAWN, FAILED]
+        - name: toAsset
+          in: query
+          schema:
+            type: string
+            enum: [MOCK_USDT, MOCK_ETH]
+      responses:
+        '200':
+          description: A page of conversions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Conversion' }
+  /media:
+    get:
+      tags: [Media]
+      summary: List media assets (own, or any for an admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: contentId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SHORT_TERM, PROMOTING, LONG_TERM, FAILED]
+        - name: ownerId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: A page of assets
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/MediaAsset' }
+  /media/upload:
+    post:
+      tags: [Media]
+      summary: Upload one file to short term storage
+      description: PNG, JPEG, WebP, GIF, PDF or plain text, at most 10 MB.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                contentId: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MediaAsset' }
+        '413':
+          description: File too large
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '415':
+          description: MIME type not allowed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /media/{id}:
+    get:
+      tags: [Media]
+      summary: One media asset (owner or admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/MediaId' }
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MediaAsset' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /media/{id}/promote:
+    post:
+      tags: [Media]
+      summary: Copy an asset from short term to long term (admin)
+      description: |
+        The copied bytes are hashed and compared with the upload checksum. A
+        mismatch fails the asset with CHECKSUM_MISMATCH. Mock mode completes
+        inline (200); real providers return 202 PROMOTING and finish in a job.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/MediaId'
+      responses:
+        '200':
+          description: Promoted inline (mock mode)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MediaAsset' }
+        '202':
+          description: Promotion accepted and running
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MediaAsset' }
+        '500':
+          description: Checksum mismatch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: List users with balances (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [admin, user]
+      responses:
+        '200':
+          description: A page of users
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/User' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{id}/tokens:
+    post:
+      tags: [Admin]
+      summary: Manual token grant (admin, source MANUAL)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, minimum: 1, maximum: 1000000 }
+                note: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: Granted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /admin/tokens/ledger:
+    get:
+      tags: [Admin]
+      summary: Every user's ledger, for audit (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: userId
+          in: query
+          schema: { type: string }
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [EARN, CONVERT, WITHDRAW]
+      responses:
+        '200':
+          description: A page of ledger rows
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/LedgerRow' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/tokens/reconcile:
+    post:
+      tags: [Admin]
+      summary: Compare cached balances to the ledger (admin)
+      description: Returns 409 when drift exists. It reports and never repairs.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Reconcile report; `data.ok` is false when drift exists
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ReconcileReport' }
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Process is up
+      responses:
+        '200': { description: Alive }
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: MongoDB ping
+      responses:
+        '200': { description: Ready }
+        '503': { description: Database unavailable }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    ContentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+    MediaId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 128 }
+  responses:
+    Validation:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthenticated:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Role or ownership check failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource missing or soft deleted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Rate limit or quota exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    Envelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {}
+        meta:
+          type: object
+          required: [requestId]
+          properties:
+            requestId: { type: string }
+    PagedEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: {} }
+        meta:
+          type: object
+          properties:
+            requestId: { type: string }
+            page: { type: integer }
+            limit: { type: integer }
+            total: { type: integer }
+            totalPages: { type: integer }
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHENTICATED
+                - FORBIDDEN
+                - NOT_FOUND
+                - EMAIL_IN_USE
+                - INSUFFICIENT_TOKENS
+                - BELOW_MIN_CONVERSION
+                - CONVERSION_NOT_SETTLED
+                - ALREADY_WITHDRAWN
+                - AI_QUOTA_EXCEEDED
+                - AI_PROVIDER_ERROR
+                - MEDIA_TOO_LARGE
+                - UNSUPPORTED_MEDIA_TYPE
+                - CHECKSUM_MISMATCH
+                - RATE_LIMITED
+                - CONFLICT
+                - INTERNAL_ERROR
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path: { type: string }
+                  message: { type: string }
+            requestId: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [admin, user] }
+        tokenBalance: { type: integer }
+        createdAt: { type: string, format: date-time }
+    AuthEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                user: { $ref: '#/components/schemas/User' }
+                tokens:
+                  type: object
+                  properties:
+                    accessToken: { type: string }
+                    refreshToken: { type: string }
+                    tokenType: { type: string, enum: [Bearer] }
+                    accessTokenExpiresIn: { type: integer }
+                    refreshTokenExpiresIn: { type: integer }
+    Content:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        body: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        createdBy:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            email: { type: string }
+        latestRun:
+          allOf:
+            - $ref: '#/components/schemas/AiRun'
+          nullable: true
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time, nullable: true }
+    AiRun:
+      type: object
+      properties:
+        id: { type: string }
+        runId: { type: string }
+        contentId: { type: string }
+        userId: { type: string }
+        promptVersion: { type: string, example: summarize.v1 }
+        tone: { type: string, enum: [neutral, formal, casual, persuasive] }
+        length: { type: string, enum: [short, medium, long] }
+        provider: { type: string }
+        model: { type: string, nullable: true }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FALLBACK, TIMEOUT, FAILED] }
+        output: { type: string, nullable: true }
+        latencyMs: { type: integer }
+        tokensAwarded: { type: integer }
+        degraded: { type: boolean }
+        errorCode: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    SummarizeResult:
+      type: object
+      properties:
+        runId: { type: string }
+        output: { type: string }
+        status: { type: string, enum: [SUCCEEDED, FALLBACK, TIMEOUT] }
+        degraded: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        promptVersion: { type: string }
+        latencyMs: { type: integer }
+        tokensAwarded: { type: integer }
+        totalTokenBalance: { type: integer }
+        awardPending: { type: boolean }
+    Balance:
+      type: object
+      properties:
+        balance: { type: integer }
+        lifetimeEarned: { type: integer }
+        lifetimeConverted: { type: integer }
+        withdrawalCount: { type: integer }
+        minimumConversion: { type: integer }
+        rates:
+          type: object
+          properties:
+            MOCK_USDT: { type: integer, example: 100 }
+            MOCK_ETH: { type: integer, example: 20000 }
+    LedgerRow:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [EARN, CONVERT, WITHDRAW] }
+        source: { type: string, enum: [AI_USAGE, MANUAL, SYSTEM] }
+        amount: { type: integer }
+        unit: { type: string, enum: [TOKEN, ASSET] }
+        asset: { type: string, nullable: true }
+        balanceAfter: { type: integer }
+        referenceId: { type: string, nullable: true }
+        metadata: { type: object }
+        createdAt: { type: string, format: date-time }
+        user:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string }
+            name: { type: string }
+            email: { type: string }
+    Conversion:
+      type: object
+      properties:
+        id: { type: string }
+        conversionId: { type: string }
+        fromToken: { type: string, example: TWORLD }
+        toAsset: { type: string, enum: [MOCK_USDT, MOCK_ETH] }
+        tokensSpent: { type: integer }
+        exchangeRate: { type: integer }
+        convertedAmount: { type: string, example: '1.00' }
+        display: { type: string, example: '1.00 MOCK_USDT' }
+        txHashMock: { type: string, pattern: '^0x[0-9a-f]{64}$' }
+        status: { type: string, enum: [PENDING, CONFIRMED, WITHDRAW_PENDING, WITHDRAWN, FAILED] }
+        withdrawalTxHash: { type: string, nullable: true }
+        network: { type: string, nullable: true }
+        withdrawnAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    ConversionWithBalance:
+      allOf:
+        - $ref: '#/components/schemas/Conversion'
+        - type: object
+          properties:
+            tokenBalance: { type: integer }
+            replayed: { type: boolean }
+    WithdrawResult:
+      type: object
+      properties:
+        status: { type: string, enum: [SUCCESS] }
+        network: { type: string }
+        txHashMock: { type: string }
+        conversionId: { type: string }
+        withdrawnAt: { type: string, format: date-time }
+        display: { type: string }
+    MediaAsset:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        contentId: { type: string, nullable: true }
+        provider: { type: string, enum: [CLOUDINARY, S3, MOCK_S3] }
+        publicId: { type: string }
+        url: { type: string }
+        mime: { type: string }
+        bytes: { type: integer }
+        checksumSha256: { type: string }
+        status: { type: string, enum: [SHORT_TERM, PROMOTING, LONG_TERM, FAILED] }
+        promotedAt: { type: string, format: date-time, nullable: true }
+        purgeAfter: { type: string, format: date-time, nullable: true }
+        sourceProvider: { type: string, nullable: true }
+        sourcePublicId: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        promotionCompleted: { type: boolean }
+    ReconcileReport:
+      type: object
+      properties:
+        checkedAt: { type: string, format: date-time }
+        usersChecked: { type: integer }
+        ok: { type: boolean }
+        drift:
+          type: array
+          items:
+            type: object
+            properties:
+              userId: { type: string }
+              email: { type: string }
+              name: { type: string }
+              cachedBalance: { type: integer }
+              ledgerBalance: { type: integer }
+              delta: { type: integer }

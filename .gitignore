@@ -10,3 +10,6 @@ coverage/
 .DS_Store
 .opencode/
 *teamshare
+/teamshare/
+/.teamshare-runs/
+web/.vite/

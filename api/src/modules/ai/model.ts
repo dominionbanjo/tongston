@@ -17,6 +17,7 @@ const aiRunSchema = new Schema(
     output: { type: String, default: null },
     latencyMs: { type: Number, default: 0, min: 0 },
     tokensAwarded: { type: Number, default: 0, min: 0 },
+    awardedAt: { type: Date, default: null },
     errorCode: { type: String, default: null },
   },
   { timestamps: true, collection: 'ai_runs' },

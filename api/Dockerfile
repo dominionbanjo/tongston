@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY tsconfig.json tsconfig.build.json ./
+COPY openapi.yaml ./openapi.yaml
 COPY src ./src
 COPY scripts ./scripts
 RUN npm run build && npm prune --omit=dev
@@ -19,6 +20,7 @@ RUN addgroup -S tworld && adduser -S tworld -G tworld
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/openapi.yaml ./openapi.yaml
 USER tworld
 
 EXPOSE 4000

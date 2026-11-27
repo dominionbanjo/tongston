@@ -71,7 +71,10 @@ describe('model indexes', () => {
     expect(hashIndex?.unique).toBe(true);
 
     const names = indexes.map((index) => index.name);
-    expect(names).toEqual(expect.arrayContaining(['conversions_user_created', 'conversions_status']));
+    expect(names).toEqual(
+      expect.arrayContaining(['conversions_user_created', 'conversions_status', 'conversions_idempotency_unique']),
+    );
+    expect(indexes.find((index) => index.name === 'conversions_idempotency_unique')?.unique).toBe(true);
   });
 
   it('creates the media indexes, including status plus purgeAfter', async () => {

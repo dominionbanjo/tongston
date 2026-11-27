@@ -78,6 +78,22 @@ export function errorHandler(
     return;
   }
 
+  // Multer reports its own errors; map them onto the frozen envelope instead of
+  // leaking a 500 for an oversized upload.
+  const multipartError = error as { name?: string; code?: string; message?: string };
+  if (multipartError?.name === 'MulterError') {
+    if (multipartError.code === 'LIMIT_FILE_SIZE') {
+      sendError(req, res, 413, 'MEDIA_TOO_LARGE', 'The uploaded file is larger than the limit.', [
+        { path: 'file', message: multipartError.message ?? 'File too large.' },
+      ]);
+      return;
+    }
+    sendError(req, res, 422, 'VALIDATION_ERROR', multipartError.message ?? 'The upload is not valid.', [
+      { path: 'file', message: multipartError.message ?? 'Check the upload fields.' },
+    ]);
+    return;
+  }
+
   const type = (error as { type?: string })?.type;
   if (type === 'entity.too.large') {
     sendError(req, res, 413, 'VALIDATION_ERROR', 'The request body is larger than the configured limit.');

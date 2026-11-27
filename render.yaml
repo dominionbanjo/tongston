@@ -1,0 +1,53 @@
+# Render blueprint for the API. The database is MongoDB Atlas M0, because
+# Render has no managed Mongo; set MONGODB_URI to the Atlas replica set URI.
+services:
+  - type: web
+    name: t-world-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /health/ready
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: LOG_LEVEL
+        value: info
+      - key: RATE_LIMIT_ENABLED
+        value: true
+      - key: TRUST_PROXY
+        value: true
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: AI_PROVIDER
+        value: mock
+      - key: AI_TOKENS_PER_RUN
+        value: 5
+      - key: AI_HOURLY_QUOTA
+        value: 20
+      - key: STORAGE_DRIVER
+        value: mock
+      - key: TOKENS_PER_USDT
+        value: 100
+      - key: TOKENS_PER_ETH
+        value: 20000
+      - key: DEMO_ADMIN_EMAIL
+        value: admin@tworld.test
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_USER_EMAIL
+        value: tunde@tworld.test
+      - key: DEMO_USER_PASSWORD
+        sync: false
