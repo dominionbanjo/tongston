@@ -9,7 +9,7 @@ type AuthContextValue = {
   user: Session['user'] | null;
   isAdmin: boolean;
   ready: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<Session>;
   signOut: () => void;
 };
 
@@ -28,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const next = await authApi.login(email, password);
     setSession(next);
+    return next;
   }, []);
 
   const signOut = useCallback(() => {

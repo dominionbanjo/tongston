@@ -1,28 +1,38 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/lib/api-client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { FormField } from '@/components/shared/form/FormField';
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useAuth } from '../AuthProvider';
 
-const DEMO_ADMIN = {
-  email: 'admin@tworld.test',
-  password: (import.meta.env.VITE_DEMO_ADMIN_PASSWORD as string | undefined) ?? 'change-me',
-};
-const DEMO_USER = {
-  email: 'tunde@tworld.test',
-  password: (import.meta.env.VITE_DEMO_USER_PASSWORD as string | undefined) ?? 'change-me',
-};
+const DEMO_ACCOUNTS = {
+  admin: {
+    label: 'Admin',
+    email: 'admin@tworld.test',
+    password: (import.meta.env.VITE_DEMO_ADMIN_PASSWORD as string | undefined) ?? 'change-me',
+    description: 'Content, AI runs, media, users and the full token ledger.',
+  },
+  staff: {
+    label: 'Staff',
+    email: 'tunde@tworld.test',
+    password: (import.meta.env.VITE_DEMO_USER_PASSWORD as string | undefined) ?? 'change-me',
+    description: 'Content, AI summaries and your own token wallet.',
+  },
+} as const;
 
 export function LoginPage() {
-  const { session, signIn } = useAuth();
+  const { session, signIn, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState(DEMO_ADMIN.email);
-  const [password, setPassword] = useState(DEMO_ADMIN.password);
+  const [searchParams] = useSearchParams();
+  const accountType = searchParams.get('type') === 'staff' ? 'staff' : 'admin';
+  const demo = DEMO_ACCOUNTS[accountType];
+  const [email, setEmail] = useState<string>(demo.email);
+  const [password, setPassword] = useState<string>(demo.password);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -33,9 +43,19 @@ export function LoginPage() {
     setError(null);
     setPending(true);
     try {
-      await signIn(email.trim(), password);
+      const signedIn = await signIn(email.trim(), password);
+      const expectedRole = accountType === 'staff' ? 'user' : 'admin';
+      if (signedIn.user.role !== expectedRole) {
+        signOut();
+        setError(
+          accountType === 'staff'
+            ? 'This is an Admin account. Go back and choose Admin to sign in with it.'
+            : 'This is a Staff account. Go back and choose Staff to sign in with it.',
+        );
+        return;
+      }
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from && from !== '/login' ? from : '/content', { replace: true });
+      navigate(from && from !== '/login' && from !== '/' ? from : '/content', { replace: true });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Could not sign in. Check the API is running.');
     } finally {
@@ -49,16 +69,19 @@ export function LoginPage() {
         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-md bg-primary text-lg font-bold text-primary-foreground shadow-card">
           T
         </div>
-        <h1 className="text-h1 font-semibold tracking-tight sm:text-display">T-World Admin</h1>
-        <p className="mt-1 max-w-xs text-body text-muted-foreground sm:max-w-sm">
-          Content operations, AI runs and the token wallet in one place.
-        </p>
+        <h1 className="text-h1 font-semibold tracking-tight sm:text-display">
+          {accountType === 'staff' ? 'Staff workspace' : 'Admin console'}
+        </h1>
+        <p className="mt-1 max-w-xs text-body text-muted-foreground sm:max-w-sm">{demo.description}</p>
       </div>
 
       <Card className="mt-6 w-full max-w-[400px]">
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>Use a seeded demo account or your own.</CardDescription>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>{accountType === 'staff' ? 'Staff sign in' : 'Admin sign in'}</CardTitle>
+            <Badge variant={accountType === 'staff' ? 'outline' : 'success'}>{demo.label}</Badge>
+          </div>
+          <CardDescription>Use the demo account or your own credentials.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="space-y-3" onSubmit={submit}>
@@ -91,41 +114,32 @@ export function LoginPage() {
             ) : null}
 
             <Button type="submit" className="w-full" loading={pending}>
-              Sign in
+              Sign in as {demo.label.toLowerCase()}
               {!pending ? <ArrowRight /> : null}
             </Button>
           </form>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
-            <span className="text-caption text-muted-foreground">Demo</span>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Choose a different account
+            </Link>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
-                setEmail(DEMO_ADMIN.email);
-                setPassword(DEMO_ADMIN.password);
+                setEmail(demo.email);
+                setPassword(demo.password);
               }}
             >
-              Fill admin
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setEmail(DEMO_USER.email);
-                setPassword(DEMO_USER.password);
-              }}
-            >
-              Fill user
+              Use demo {demo.label.toLowerCase()}
             </Button>
           </div>
         </CardContent>
       </Card>
-
-      <p className="mt-5 max-w-md text-center text-caption text-muted-foreground">
-        Admin sees users and media. A normal user sees content and their own wallet. The server enforces both
-        roles; the UI only hides what a user cannot use.
-      </p>
     </div>
   );
 }

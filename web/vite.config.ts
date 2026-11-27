@@ -10,10 +10,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:4000',
-      '/mock-media': 'http://localhost:4000',
-      '/openapi.yaml': 'http://localhost:4000',
-      '/docs': 'http://localhost:4000',
+      '/api': 'http://localhost:4010',
+      '/mock-media': 'http://localhost:4010',
+      '/openapi.yaml': 'http://localhost:4010',
+      '/docs': 'http://localhost:4010',
     },
   },
   preview: { port: 5173 },

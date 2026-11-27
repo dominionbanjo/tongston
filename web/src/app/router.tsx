@@ -1,7 +1,8 @@
 import { lazy } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import { AppShell } from '@/components/shared/layout/AppShell';
 import { RequireAdmin, RequireAuth } from '@/components/shared/navigation/Guards';
+import { AccountTypePage } from '@/modules/auth/pages/AccountTypePage';
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -33,6 +34,7 @@ const UsersPage = lazy(() =>
 );
 
 export const router = createBrowserRouter([
+  { path: '/', element: <AccountTypePage /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: (
@@ -41,7 +43,6 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <Navigate to="/content" replace /> },
       { path: 'content', element: <ContentListPage /> },
       { path: 'content/:id', element: <ContentDetailPage /> },
       { path: 'runs', element: <RunsPage /> },
