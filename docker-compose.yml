@@ -1,0 +1,63 @@
+name: t-world
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: t-world-mongo
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27017']
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  # Runs once: starts the single node replica set transactions need, then exits.
+  mongo-init:
+    image: mongo:7
+    container_name: t-world-mongo-init
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: 'no'
+    entrypoint:
+      - bash
+      - -c
+      - >
+        mongosh --host mongo:27017 --quiet --eval "
+        try { rs.status().ok } catch (error) {
+        rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] })
+        }"
+    healthcheck:
+      test: ['CMD', 'mongosh', '--host', 'mongo:27017', '--quiet', '--eval', 'db.adminCommand({ hello: 1 }).isWritablePrimary']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: t-world-api
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/tworld?replicaSet=rs0
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    ports:
+      - '4000:4000'
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

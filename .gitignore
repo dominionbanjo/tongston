@@ -1,1 +1,11 @@
-*teamshare
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.data/
+*.tsbuildinfo
+.DS_Store
+.opencode/
