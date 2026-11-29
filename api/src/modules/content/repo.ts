@@ -76,6 +76,21 @@ export async function findLatestRun(contentId: string): Promise<any | null> {
     .lean();
 }
 
+/**
+ * One query for the latest run of each content item on a list page, so the
+ * table can show a real status and latency instead of "No runs" for everything.
+ */
+export async function findLatestRuns(contentIds: string[]): Promise<Map<string, any>> {
+  if (contentIds.length === 0) return new Map();
+  const ids = contentIds.map((id) => new Types.ObjectId(id));
+  const rows = await AiRunModel.aggregate([
+    { $match: { contentId: { $in: ids } } },
+    { $sort: { createdAt: -1, _id: 1 } },
+    { $group: { _id: '$contentId', run: { $first: '$$ROOT' } } },
+  ]);
+  return new Map(rows.map((row) => [String(row._id), row.run]));
+}
+
 export async function insertContent(input: {
   title: string;
   body: string;

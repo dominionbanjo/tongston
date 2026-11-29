@@ -127,6 +127,7 @@ describe('token ledger foundation', () => {
       .send({ amount: 50, note: 'demo grant' });
 
     expect(replay.status).toBe(200);
+    expect(replay.headers['idempotency-replayed']).toBe('true');
     expect(replay.body.data.replayed).toBe(true);
     expect(replay.body.data.balance).toBe(75);
 

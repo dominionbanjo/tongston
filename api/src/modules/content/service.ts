@@ -80,8 +80,10 @@ export async function listContent(
     sort: query.sort,
   });
 
+  const latestRuns = await repo.findLatestRuns(items.map((item) => String(item._id)));
+
   return {
-    items: items.map((item) => toContentDto(item)),
+    items: items.map((item) => toContentDto(item, latestRuns.get(String(item._id)) ?? null)),
     pagination: buildPagination(query.page, query.limit, total),
   };
 }

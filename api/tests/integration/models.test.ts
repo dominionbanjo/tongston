@@ -4,6 +4,7 @@ import '../../src/modules/content/model';
 import '../../src/modules/ai/model';
 import '../../src/modules/tokens/model';
 import '../../src/modules/media/model';
+import '../../src/modules/web3/model';
 import { ensureIndexes } from '../../src/core/db';
 
 type IndexInfo = {
@@ -13,6 +14,7 @@ type IndexInfo = {
   sparse?: boolean;
   partialFilterExpression?: Record<string, unknown>;
   weights?: Record<string, number>;
+  expireAfterSeconds?: number;
 };
 
 async function indexesOf(collection: string): Promise<IndexInfo[]> {
@@ -81,5 +83,13 @@ describe('model indexes', () => {
     const indexes = await indexesOf('media_assets');
     const names = indexes.map((index) => index.name);
     expect(names).toEqual(expect.arrayContaining(['media_owner_created', 'media_status_purge']));
+  });
+
+  it('creates the web3 nonce indexes with a unique nonce and expiry TTL', async () => {
+    const indexes = await indexesOf('web3_nonces');
+    const byName = new Map(indexes.map((index) => [index.name, index]));
+    expect(byName.get('nonce_1')?.unique).toBe(true);
+    expect(byName.get('web3_nonce_user_created')?.key).toEqual({ userId: 1, createdAt: -1 });
+    expect(byName.get('web3_nonce_expiry')?.expireAfterSeconds).toBe(0);
   });
 });

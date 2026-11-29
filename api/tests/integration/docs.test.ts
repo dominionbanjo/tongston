@@ -30,6 +30,8 @@ const REQUIRED_PATHS = [
   '/media/upload',
   '/media/{id}',
   '/media/{id}/promote',
+  '/web3/nonce',
+  '/web3/verify-signature',
   '/admin/users',
   '/admin/users/{id}/tokens',
   '/admin/tokens/ledger',

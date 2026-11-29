@@ -7,6 +7,7 @@ import { TokenTransactionModel } from '../../src/modules/tokens/model';
 import { UserModel } from '../../src/modules/users/model';
 import { awardTokens } from '../../src/modules/tokens/ledger.service';
 import { ProviderError, setAiProviderForTesting, type AiProvider } from '../../src/modules/ai/providers';
+import { sweepUnawardedRuns } from '../../src/modules/ai/service';
 
 const BODY =
   'The ledger is append only. Every movement writes an immutable row with the balance after the movement. A reconcile job recomputes the balance from the rows. If the two disagree, the drift is reported instead of silently corrected. This makes audits boring.';
@@ -277,5 +278,51 @@ describe('AI summarisation, fallback and token award', () => {
       .get(`/api/v1/ai/runs/${runId}`)
       .set('Authorization', bearer(await login('other@example.test')));
     expect(detailForbidden.status).toBe(403);
+  });
+
+  it('awards an unawarded successful run once through the background sweeper', async () => {
+    const admin = await createTestUser({ email: 'sweepadmin@example.test', role: 'admin' });
+    const user = await createTestUser({ email: 'sweep@example.test', tokenBalance: 0 });
+    const contentId = await seedContent(admin.id);
+
+    const run = await AiRunModel.create({
+      contentId,
+      userId: user.id,
+      promptVersion: 'summarize.v1',
+      tone: 'neutral',
+      length: 'short',
+      provider: 'mock',
+      status: 'SUCCEEDED',
+      output: 'Summary that succeeded but whose award failed.',
+      tokensAwarded: 0,
+      awardedAt: null,
+    });
+    await AiRunModel.collection.updateOne(
+      { _id: run._id },
+      { $set: { createdAt: new Date(Date.now() - 120_000) } },
+    );
+
+    const first = await sweepUnawardedRuns();
+    expect(first.awarded).toBe(1);
+    expect(first.failed).toBe(0);
+
+    const stored = await AiRunModel.findById(run._id).lean();
+    expect(stored?.tokensAwarded).toBe(5);
+    expect(stored?.awardedAt).toBeTruthy();
+    expect((await UserModel.findById(user.id))?.tokenBalance).toBe(5);
+
+    const ledger = await TokenTransactionModel.find({ userId: user.id }).lean();
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({
+      type: 'EARN',
+      source: 'AI_USAGE',
+      amount: 5,
+      referenceId: String(run._id),
+    });
+
+    const second = await sweepUnawardedRuns();
+    expect(second.awarded).toBe(0);
+    expect((await UserModel.findById(user.id))?.tokenBalance).toBe(5);
+    expect(await TokenTransactionModel.countDocuments({ userId: user.id })).toBe(1);
   });
 });

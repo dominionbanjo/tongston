@@ -22,6 +22,7 @@ import { mediaRouter } from './modules/media/routes';
 import { mockMediaRoot } from './modules/media/providers/mock';
 import { tokensRouter } from './modules/tokens/routes';
 import { adminRouter } from './modules/users/routes';
+import { web3Router } from './modules/web3/routes';
 
 export function buildApiRouter(): Router {
   const router = express.Router();
@@ -30,6 +31,7 @@ export function buildApiRouter(): Router {
   router.use('/tokens', tokensRouter);
   router.use('/media', mediaRouter);
   router.use('/ai', aiRouter);
+  router.use('/web3', web3Router);
   router.use('/admin', adminRouter);
   return router;
 }

@@ -16,5 +16,8 @@ export async function grant(req: Request, res: Response): Promise<void> {
     req.body as GrantTokensInput,
     req.header('idempotency-key') ?? undefined,
   );
+  if (result.replayed) {
+    res.setHeader('Idempotency-Replayed', 'true');
+  }
   sendData(req, res, result);
 }

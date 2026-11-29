@@ -60,6 +60,7 @@ const envSchema = z.object({
   TOKENS_PER_ETH: z.coerce.number().int().positive().default(20000),
   MIN_CONVERSION_TOKENS: z.coerce.number().int().positive().default(100),
   CONVERSION_SETTLE_MS: z.coerce.number().int().nonnegative().default(1000),
+  WEB3_NONCE_TTL_MS: z.coerce.number().int().positive().default(5 * 60 * 1000),
 
   DEMO_ADMIN_EMAIL: z.string().email().default('admin@tworld.test'),
   DEMO_ADMIN_PASSWORD: z.string().min(8).default('change-me'),

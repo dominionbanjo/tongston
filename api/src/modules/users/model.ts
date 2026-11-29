@@ -19,6 +19,8 @@ const userSchema = new Schema(
     role: { type: String, enum: ['admin', 'user'], default: 'user', index: true },
     tokenBalance: { type: Number, default: 0, min: 0, validate: integer },
     refreshTokenHash: { type: String, default: null, select: false },
+    web3Address: { type: String, default: null, lowercase: true },
+    web3VerifiedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'users' },
 );
