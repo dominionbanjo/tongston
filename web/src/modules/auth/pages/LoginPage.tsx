@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { FormField } from '@/components/shared/form/FormField';
 import { AlertTriangle, ArrowLeft, ArrowRight } from 'lucide-react';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { useAuth } from '../AuthProvider';
 
 const DEMO_ACCOUNTS = {
@@ -36,6 +37,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  usePageMeta({
+    title: accountType === 'staff' ? 'Staff sign in' : 'Admin sign in',
+    description: demo.description,
+    noIndex: true,
+  });
+
   if (session) return <Navigate to="/content" replace />;
 
   const submit = async (event: React.FormEvent) => {
@@ -55,7 +62,9 @@ export function LoginPage() {
         return;
       }
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from && from !== '/login' && from !== '/' ? from : '/content', { replace: true });
+      navigate(from && from !== '/login' && from !== '/' && from !== '/welcome' ? from : '/content', {
+        replace: true,
+      });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Could not sign in. Check the API is running.');
     } finally {
@@ -121,7 +130,7 @@ export function LoginPage() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <Link
-              to="/"
+              to="/welcome"
               className="inline-flex items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-3 w-3" />

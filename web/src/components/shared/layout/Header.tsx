@@ -102,50 +102,52 @@ export function Header() {
   const balance = useQuery({ queryKey: ['balance'], queryFn: tokensApi.balance });
 
   return (
-    <header className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-4 md:px-6">
-      <div className="flex min-w-0 items-center gap-2">
-        <MobileNav />
-        <div className="md:hidden">
-          <Logo compact />
+    <header className="sticky top-0 z-30 h-16 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+      <div className="flex h-full w-full items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2">
+          <MobileNav />
+          <div className="md:hidden">
+            <Logo compact />
+          </div>
+          <span className="hidden text-label text-muted-foreground md:inline">Workspace</span>
         </div>
-        <span className="hidden text-label text-muted-foreground md:inline">Workspace</span>
-      </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <Badge variant="success" className="hidden tabular-nums sm:inline-flex">
-          {balance.isPending ? '…' : `${formatTokens(balance.data?.balance ?? 0)} tokens`}
-        </Badge>
-        <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-          <a href="/docs" target="_blank" rel="noreferrer">
-            Docs <ExternalLink />
-          </a>
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Account menu">
-              <UserRound />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>
-              <p className="truncate text-body font-semibold">{user?.name}</p>
-              <p className="truncate text-caption font-normal text-muted-foreground">{user?.email}</p>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <NavLink to="/wallet">Open wallet</NavLink>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a href="/docs" target="_blank" rel="noreferrer">
-                API documentation <ExternalLink className="ml-auto" />
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={signOut} className="text-destructive focus:text-destructive">
-              <LogOut /> Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <Badge variant="success" className="hidden tabular-nums sm:inline-flex">
+            {balance.isPending ? '…' : `${formatTokens(balance.data?.balance ?? 0)} tokens`}
+          </Badge>
+          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+            <a href="/docs" target="_blank" rel="noreferrer">
+              Docs <ExternalLink />
+            </a>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Account menu">
+                <UserRound />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>
+                <p className="truncate text-body font-semibold">{user?.name}</p>
+                <p className="truncate text-caption font-normal text-muted-foreground">{user?.email}</p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <NavLink to="/wallet">Open wallet</NavLink>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href="/docs" target="_blank" rel="noreferrer">
+                  API documentation <ExternalLink className="ml-auto" />
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={signOut} className="text-destructive focus:text-destructive">
+                <LogOut /> Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </header>
   );

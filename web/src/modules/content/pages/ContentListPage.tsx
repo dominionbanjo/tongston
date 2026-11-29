@@ -2,6 +2,7 @@ import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthProvider';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { PageHeader } from '@/components/shared/navigation/PageHeader';
 import { Pagination } from '@/components/shared/navigation/Pagination';
 import { EmptyData } from '@/components/shared/data-display/EmptyData';
@@ -18,6 +19,10 @@ const TAGS = ['modules', 'product', 'engineering', 'research'];
 
 export function ContentListPage() {
   const { isAdmin } = useAuth();
+  usePageMeta({
+    title: 'Content',
+    description: 'Search, filter and create content, then open an item to run an AI summary and inspect its run history.',
+  });
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('all');
@@ -43,7 +48,6 @@ export function ContentListPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Workspace"
         title="Content"
         description="Write once, then reuse the summary across onboarding, release notes and support answers."
         actions={

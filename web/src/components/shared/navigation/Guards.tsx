@@ -19,7 +19,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
 
   if (!session) {
-    return <Navigate to="/" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/welcome" replace state={{ from: location.pathname }} />;
   }
 
   return <>{children}</>;

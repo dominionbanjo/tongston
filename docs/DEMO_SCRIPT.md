@@ -11,9 +11,10 @@ docker compose up --build -d
 cd api && npm run seed
 ```
 
-Open `http://localhost:8080`, sign in as the admin (`admin@tworld.test`, password
-from `DEMO_ADMIN_PASSWORD`, default `change-me`). Point out the balance and the
-twelve seeded content items.
+Open `http://localhost:8080`, read the landing page, choose **Admin**, then sign
+in as the admin (`admin@tworld.test`, password from `DEMO_ADMIN_PASSWORD`,
+default `change-me`). Point out the seeded balance (4,700 tokens) and the twelve
+content items.
 
 ## 1. Content and search
 
@@ -49,11 +50,17 @@ twelve seeded content items.
 
 ## 5. Roles and docs
 
-1. Sign out, sign in as the normal user. The Users item disappears; opening
+1. Sign out, sign in as Staff. The Users and Media items disappear; opening
    `/users` is refused by both the UI and the API.
 2. Finish on `http://localhost:4000/docs` or the deployed `/docs`. The OpenAPI
    3.1 file is served at `/openapi.yaml`.
 3. Point at the CI badge in the README.
+
+## 6. Optional stretch: proof of ownership
+
+1. `GET /api/v1/web3/nonce`, sign the returned message with any wallet, then
+   `POST /api/v1/web3/verify-signature`. The address is bound to the caller.
+2. Replay the same nonce and show `409 NONCE_USED`.
 
 ## Deployment gate
 

@@ -17,7 +17,7 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r bg-card md:flex">
-      <div className="border-b px-4 py-4">
+      <div className="flex h-16 items-center border-b px-4">
         <Logo />
       </div>
 

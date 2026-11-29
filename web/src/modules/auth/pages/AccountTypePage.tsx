@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../AuthProvider';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 const ACCOUNT_TYPES = [
   {
@@ -28,8 +29,15 @@ export function AccountTypePage() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
 
+  usePageMeta({
+    title: 'Choose how you sign in',
+    description: 'Pick the Admin or Staff account type you want to review. The next screen shows the sign-in for that role.',
+    noIndex: true,
+  });
+
   if (session) {
-    return <Navigate to={from && from !== '/' ? from : '/content'} replace />;
+    const target = from && !['/', '/welcome', '/login'].includes(from) ? from : '/content';
+    return <Navigate to={target} replace />;
   }
 
   return (
@@ -74,6 +82,9 @@ export function AccountTypePage() {
       <p className="mt-6 text-center text-caption text-muted-foreground">
         Access is checked by the server on every request. An account can only use the screens its role allows.
       </p>
+      <Link to="/" className="mt-3 text-caption text-muted-foreground hover:text-foreground">
+        ← Back to overview
+      </Link>
     </div>
   );
 }

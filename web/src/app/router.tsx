@@ -4,6 +4,7 @@ import { AppShell } from '@/components/shared/layout/AppShell';
 import { RequireAdmin, RequireAuth } from '@/components/shared/navigation/Guards';
 import { AccountTypePage } from '@/modules/auth/pages/AccountTypePage';
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
+import { LandingPage } from '@/modules/marketing/pages/LandingPage';
 import { NotFoundPage } from './NotFoundPage';
 
 // Pages are route-split so the first paint does not download the wallet, the
@@ -34,7 +35,8 @@ const UsersPage = lazy(() =>
 );
 
 export const router = createBrowserRouter([
-  { path: '/', element: <AccountTypePage /> },
+  { path: '/', element: <LandingPage /> },
+  { path: '/welcome', element: <AccountTypePage /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: (
@@ -49,7 +51,7 @@ export const router = createBrowserRouter([
       { path: 'wallet', element: <WalletPage /> },
       { path: 'wallet/convert', element: <ConvertPage /> },
       { path: 'wallet/withdraw', element: <WithdrawPage /> },
-      { path: 'media', element: <MediaPage /> },
+      { path: 'media', element: <RequireAdmin><MediaPage /></RequireAdmin> },
       {
         path: 'users',
         element: (

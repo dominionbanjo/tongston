@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatTokens } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { tokensApi } from '../lib/tokensApi';
 import { LedgerTable } from '../components/LedgerTable';
 import { ConversionTable } from '../components/ConversionTable';
@@ -18,6 +19,10 @@ import { ConversionTable } from '../components/ConversionTable';
 const TYPES = ['EARN', 'CONVERT', 'WITHDRAW'];
 
 export function WalletPage() {
+  usePageMeta({
+    title: 'Token wallet',
+    description: 'Balance, lifetime totals, ledger history and conversions, proven against the append-only ledger.',
+  });
   const [type, setType] = useState('all');
   const [page, setPage] = useState(1);
   const [conversionPage, setConversionPage] = useState(1);
@@ -37,7 +42,6 @@ export function WalletPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Workspace"
         title="Token wallet"
         description="Balance is a cache of the append-only ledger. Reconcile proves the two agree."
         actions={

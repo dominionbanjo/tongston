@@ -1,9 +1,17 @@
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
-export function Logo({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function Logo({
+  compact = false,
+  className,
+  to = '/content',
+}: {
+  compact?: boolean;
+  className?: string;
+  to?: string;
+}) {
   return (
-    <Link to="/content" className={cn('flex items-center gap-2.5', className)}>
+    <Link to={to} className={cn('flex items-center gap-2.5', className)}>
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-[15px] font-bold text-primary-foreground shadow-card">
         T
       </div>

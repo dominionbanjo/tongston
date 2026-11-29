@@ -8,12 +8,17 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv, formatLatency, todayStamp } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { RunTable } from '../components/RunTable';
 import { aiApi } from '../lib/aiApi';
 
 const STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FALLBACK', 'TIMEOUT', 'FAILED'];
 
 export function RunsPage() {
+  usePageMeta({
+    title: 'AI runs',
+    description: 'Every summary run with provider, prompt version, status, latency and tokens awarded.',
+  });
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('all');
 
@@ -47,7 +52,6 @@ export function RunsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Workspace"
         title="AI runs"
         description="Every row keeps provider, prompt version, latency and status. A timeout is data, not a missing row."
         actions={

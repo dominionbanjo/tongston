@@ -52,12 +52,13 @@ Seeded accounts:
 
 | Account | Email | Password | Role | Starting balance |
 | --- | --- | --- | --- | --- |
-| Ada | `admin@tworld.test` | `change-me` (`DEMO_ADMIN_PASSWORD`) | admin | 100 |
-| Tunde | `tunde@tworld.test` | `change-me` (`DEMO_USER_PASSWORD`) | user | 25 |
+| Ada | `admin@tworld.test` | `change-me` (`DEMO_ADMIN_PASSWORD`) | admin | 4,700 |
+| Tunde | `tunde@tworld.test` | `change-me` (`DEMO_USER_PASSWORD`) | user | 1,200 |
 
-The seed also loads 12 content items, 6 AI runs (4 succeeded, 1 fallback, 1
-timeout), 8 ledger rows, 2 conversions (one confirmed USDT, one pending ETH) and
-2 media assets (one short term, one long term). Re-running it resets that state.
+The seed also loads 12 content items (three owned by Tunde), 14 AI runs (10
+succeeded, 2 fallback, 2 timeout), 20 ledger rows including two withdrawals, 5
+conversions (confirmed, pending and withdrawn states) and 4 media assets (three
+short term, one long term). Re-running it resets that state.
 
 ## Architecture
 
@@ -163,6 +164,8 @@ carries `X-Request-Id`; cached reads add `X-Cache: HIT|MISS` and `Age`.
 | GET | `/media?contentId=` | any | assets for a content item |
 | GET | `/media/:id` | owner or admin | asset metadata |
 | POST | `/media/:id/promote` | admin | copy to long term storage |
+| GET | `/web3/nonce` | any | single-use nonce and exact message to sign (stretch) |
+| POST | `/web3/verify-signature` | any | verify a signed message and bind the address (stretch) |
 | GET | `/health/live` · `/health/ready` | public | liveness · Mongo ping |
 
 Full contract: [`api/openapi.yaml`](api/openapi.yaml), served at `/docs` and
@@ -173,7 +176,7 @@ Error codes are fixed by the spec appendix A: `VALIDATION_ERROR 422`,
 `INSUFFICIENT_TOKENS 409`, `BELOW_MIN_CONVERSION 422`,
 `CONVERSION_NOT_SETTLED 409`, `ALREADY_WITHDRAWN 409`, `AI_QUOTA_EXCEEDED 429`,
 `AI_PROVIDER_ERROR 502`, `MEDIA_TOO_LARGE 413`, `UNSUPPORTED_MEDIA_TYPE 415`,
-`CHECKSUM_MISMATCH 500`, `RATE_LIMITED 429`, `CONFLICT 409`,
+`CHECKSUM_MISMATCH 500`, `NONCE_USED 409`, `RATE_LIMITED 429`, `CONFLICT 409`,
 `INTERNAL_ERROR 500`.
 
 ## Token economy
@@ -194,6 +197,23 @@ Error codes are fixed by the spec appendix A: `VALIDATION_ERROR 422`,
 - `WITHDRAW` rows are `unit: ASSET`, carry amount in asset minor units, and
   leave `balanceAfter` at the unchanged token balance. This is the one place the
   ledger mixes units, written down so nobody "fixes" it into a double debit.
+
+### Proof of ownership (optional stretch)
+
+`GET /web3/nonce` issues a single-use nonce and the exact message to sign.
+`POST /web3/verify-signature` recovers the signer with `ethers.verifyMessage`,
+compares it with the supplied address and binds the address to the caller on the
+user document. The nonce is consumed atomically, so a replay is `409 NONCE_USED`;
+an expired nonce, wrong message or mismatched signature is `422`. This is a
+basic signed-message proof, not a wallet or custody integration.
+
+### Background jobs
+
+Three in-process jobs run from `jobs/runner.ts`: conversion settlement
+(PENDING → CONFIRMED after about a second), the AI award sweeper (retries a
+successful run whose 5-token award failed, idempotently) and media retention
+(deletes short term copies after `purgeAfter`). They are intentionally in-process
+for the assessment and documented as a single-instance choice.
 
 ### Caching
 
@@ -262,11 +282,12 @@ Web (`cd web`): `npm run dev`, `npm run typecheck`, `npm run build`,
 cd api && npm test
 ```
 
-13 suites, 92 tests: auth and role changes, content CRUD/search/pagination/RBAC,
+14 suites, 100 tests: auth and role changes, content CRUD/search/pagination/RBAC,
 every model index, the seed, the ledger race, conversion and settlement,
-withdraw replay, reconcile drift, AI success/timeout/fallback/4xx/quota, media
-upload/MIME/size/promote/checksum/retention, the response cache and its
-invalidation, security headers, and the OpenAPI contract.
+withdraw replay, reconcile drift, AI success/timeout/fallback/4xx/quota, the
+award sweeper, media upload/MIME/size/promote/checksum/retention, the response
+cache and its invalidation, Web3 nonce replay, security headers, and the OpenAPI
+contract.
 
 CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, unit,
 integration, build for the API, then seeds and reconciles against a real replica
@@ -298,7 +319,7 @@ zod at boot.
 - The mock storage driver keeps bytes on the API's disk; real Cloudinary/S3
   adapters are selected by `STORAGE_DRIVER`.
 - Virus scanning, CDN invalidation and reverse conversion are out of scope.
-- The Web3 signature stretch was not built; the brief marks it optional.
+- The Web3 stretch is a basic signed-message proof (nonce + `ethers.verifyMessage`), not a wallet, custody or gas flow.
 - A recorded demo video was not produced in this environment; the script and the
   checklist are in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 

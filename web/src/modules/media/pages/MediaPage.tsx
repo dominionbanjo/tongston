@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FormField } from '@/components/shared/form/FormField';
 import { cn } from '@/lib/utils';
 import { formatBytes } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { useAuth } from '@/modules/auth/AuthProvider';
 import { contentApi } from '@/modules/content/lib/contentApi';
 import { MediaTable } from '../components/MediaTable';
@@ -18,6 +19,10 @@ import { mediaApi } from '../lib/mediaApi';
 const STATUSES = ['SHORT_TERM', 'PROMOTING', 'LONG_TERM', 'FAILED'];
 
 export function MediaPage() {
+  usePageMeta({
+    title: 'Media',
+    description: 'Upload short term assets, then promote them to long term storage with a checksum verification.',
+  });
   const { isAdmin } = useAuth();
   const client = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -77,7 +82,6 @@ export function MediaPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Workspace"
         title="Media"
         description="Uploads land in short term storage first. Promote copies the bytes through a sha256 check into long term storage."
       />

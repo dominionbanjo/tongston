@@ -14,10 +14,15 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDateTime, formatTokens } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { adminApi } from '../lib/adminApi';
 import { GrantTokensDialog } from '../components/GrantTokensDialog';
 
 export function UsersPage() {
+  usePageMeta({
+    title: 'Users',
+    description: 'Admin user list with balances, roles, manual token grants and a ledger reconcile check.',
+  });
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');

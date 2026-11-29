@@ -12,6 +12,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/content', label: 'Content', icon: BookOpen },
   { to: '/runs', label: 'AI runs', icon: Sparkles },
   { to: '/wallet', label: 'Wallet', icon: Wallet },
-  { to: '/media', label: 'Media', icon: Image },
+  { to: '/media', label: 'Media', icon: Image, adminOnly: true },
   { to: '/users', label: 'Users', icon: Users, adminOnly: true },
 ];

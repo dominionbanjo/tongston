@@ -20,16 +20,18 @@ export function AppShell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <main className="mx-auto w-full max-w-shell flex-1 px-3 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6">
+        <main className="w-full flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
           <Suspense fallback={<RouteFallback />}>
             <Outlet />
           </Suspense>
         </main>
-        <footer className="border-t px-4 py-3 text-caption text-muted-foreground md:px-6">
-          T-World Module Service · Ledger green ·{' '}
-          <a className="hover:text-foreground" href="/docs" target="_blank" rel="noreferrer">
-            OpenAPI 3.1
-          </a>
+        <footer className="border-t">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-caption text-muted-foreground sm:px-6 lg:px-8">
+            <span>T-World Module Service · Ledger green</span>
+            <a className="hover:text-foreground" href="/docs" target="_blank" rel="noreferrer">
+              OpenAPI 3.1
+            </a>
+          </div>
         </footer>
       </div>
     </div>

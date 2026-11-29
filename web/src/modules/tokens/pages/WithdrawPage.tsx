@@ -6,6 +6,7 @@ import { Landmark, ShieldCheck } from 'lucide-react';
 import type { WithdrawResult } from '@/types/api';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime, formatTokens, shortHash } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { PageHeader } from '@/components/shared/navigation/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,10 @@ const NETWORKS = [
 ];
 
 export function WithdrawPage() {
+  usePageMeta({
+    title: 'Withdraw assets',
+    description: 'Withdraw a confirmed conversion to a mock network and copy the original transaction hash.',
+  });
   const client = useQueryClient();
   const [conversionId, setConversionId] = useState('');
   const [network, setNetwork] = useState('ethereum');

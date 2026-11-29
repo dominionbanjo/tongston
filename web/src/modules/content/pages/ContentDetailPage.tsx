@@ -9,6 +9,7 @@ import { mediaApi } from '@/modules/media/lib/mediaApi';
 import { useAuth } from '@/modules/auth/AuthProvider';
 import { queryKeys } from '@/lib/query-client';
 import { formatRelative } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { PageHeader } from '@/components/shared/navigation/PageHeader';
 import { RunTable } from '@/modules/ai/components/RunTable';
 import { AiPanel } from '@/modules/ai/components/AiPanel';
@@ -33,6 +34,12 @@ export function ContentDetailPage() {
     queryKey: queryKeys.contentDetail(id),
     queryFn: () => contentApi.get(id),
     enabled: Boolean(id),
+  });
+
+  usePageMeta({
+    title: content.data?.title ?? 'Content detail',
+    description:
+      'Read the content body, run an AI summary with tone and length controls, and inspect every run against the item.',
   });
   const runs = useQuery({
     queryKey: queryKeys.runs({ contentId: id }),

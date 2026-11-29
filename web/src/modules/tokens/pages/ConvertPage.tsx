@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { FormField } from '@/components/shared/form/FormField';
 import { StatusBadge } from '@/components/shared/data-display/StatusBadge';
 import { formatTokens, previewReceive } from '@/lib/format';
+import { usePageMeta } from '@/lib/use-page-meta';
 import { cn } from '@/lib/utils';
 import { tokensApi } from '../lib/tokensApi';
 
@@ -26,6 +27,10 @@ function newIdempotencyKey(): string {
 }
 
 export function ConvertPage() {
+  usePageMeta({
+    title: 'Convert tokens',
+    description: 'Convert tokens to mock USDT or ETH with an exact receive preview and a single-use conversion record.',
+  });
   const client = useQueryClient();
   const [asset, setAsset] = useState<'MOCK_USDT' | 'MOCK_ETH'>('MOCK_USDT');
   const [amount, setAmount] = useState('100');
