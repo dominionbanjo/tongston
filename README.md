@@ -7,9 +7,7 @@ append-only token ledger with convert and withdraw, and a Cloudinary-to-S3
 storage flow that uses real cloud providers by default with a mock switch for
 the offline demo.
 
-The backend is complete through the assessment brief and the role scope in the
-job description. The UI is a responsive Vite SPA built on shadcn/ui primitives,
-TanStack Query and a small Zustand UI store.
+
 
 ## Scope
 
