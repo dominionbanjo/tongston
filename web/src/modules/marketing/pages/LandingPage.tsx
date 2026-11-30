@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Logo } from '@/components/shared/layout/Logo';
+import { apiUrl } from '@/lib/api-url';
 import { usePageMeta } from '@/lib/use-page-meta';
 
 const FEATURES = [
@@ -88,7 +89,7 @@ export function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-              <a href="/docs" target="_blank" rel="noreferrer">
+              <a href={apiUrl('/docs')} target="_blank" rel="noreferrer">
                 API docs <ExternalLink />
               </a>
             </Button>
@@ -124,7 +125,7 @@ export function LandingPage() {
                   </Link>
                 </Button>
                 <Button asChild variant="outline">
-                  <a href="/docs" target="_blank" rel="noreferrer">
+                  <a href={apiUrl('/docs')} target="_blank" rel="noreferrer">
                     Open Swagger UI <ExternalLink />
                   </a>
                 </Button>
@@ -134,7 +135,7 @@ export function LandingPage() {
                   ['12', 'content items'],
                   ['14', 'seeded runs'],
                   ['20', 'ledger rows'],
-                  ['103', 'API tests'],
+                  ['110', 'API tests'],
                 ].map(([value, label]) => (
                   <div key={label}>
                     <dt className="text-h2 font-semibold tabular-nums">{value}</dt>
@@ -221,7 +222,7 @@ export function LandingPage() {
                   </Link>
                 </Button>
                 <Button asChild variant="ghost" size="sm">
-                  <a href="/openapi.yaml" target="_blank" rel="noreferrer">
+                  <a href={apiUrl('/openapi.yaml')} target="_blank" rel="noreferrer">
                     Raw OpenAPI 3.1 <ExternalLink />
                   </a>
                 </Button>
@@ -285,10 +286,10 @@ export function LandingPage() {
         <div className="mx-auto flex w-full max-w-shell flex-col gap-2 px-4 py-6 text-caption text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p>T-World Module Service · Ledger green · compact admin console</p>
           <div className="flex flex-wrap items-center gap-4">
-            <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-foreground">
+            <a href={apiUrl('/docs')} target="_blank" rel="noreferrer" className="hover:text-foreground">
               Swagger UI
             </a>
-            <a href="/openapi.yaml" target="_blank" rel="noreferrer" className="hover:text-foreground">
+            <a href={apiUrl('/openapi.yaml')} target="_blank" rel="noreferrer" className="hover:text-foreground">
               OpenAPI
             </a>
             <Link to="/welcome" className="hover:text-foreground">

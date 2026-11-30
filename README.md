@@ -31,10 +31,10 @@ Query + Zustand, Firebase sync, Cloudinary → S3, GitHub Actions, CodeQL,
 Dependabot, OWASP-aligned middleware, AI fallback/latency/rate-limit/caching,
 prompt versioning, background jobs, Web3 signing exposure.
 
-> **Live URL:** not deployed from this machine (no Render/Atlas/Vercel
-> credentials in the build environment). The blueprint, env list and Docker
-> stack are ready; see [Deployment](#deployment). The demo was verified locally
-> against Atlas with the API and Vite dev server. The manual checklist is in
+> **Live demo:** web at <https://tongston-psi.vercel.app>, API at
+> <https://t-world-api-2wha.onrender.com> (Swagger at `/docs`, health at
+> `/health/ready`). The API runs on a free Render instance, so the first request
+> after an idle period can take up to a minute. The manual checklist is in
 > [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Stack
@@ -308,7 +308,7 @@ Web (`cd web`): `npm run dev`, `npm run typecheck`, `npm run build`,
 cd api && npm test
 ```
 
-14 suites, 103 tests: auth and role changes, content CRUD/search/pagination/RBAC,
+15 suites, 110 tests: auth and role changes, content CRUD/search/pagination/RBAC,
 every model index, the seed, the ledger race, conversion and settlement,
 withdraw replay, reconcile drift, AI success/timeout/fallback/4xx/quota, the
 award sweeper, media upload/MIME/size/promote/checksum/retention, the response
@@ -351,6 +351,12 @@ If you only have Cloudinary credentials, use `STORAGE_DRIVER=cloudinary`. Upload
 still go to real Cloudinary and promote copies to a **local** mock S3 folder, so
 it works without AWS keys. On Render that long-term copy is ephemeral; switch to
 `s3` when you need durable long-term storage.
+
+The driver is resolved at boot and logged as `storage stack resolved`. A mode that
+cannot be honoured degrades to one that works instead of failing the upload:
+`s3` without `AWS_S3_BUCKET` becomes `cloudinary` when Cloudinary keys exist, and
+anything without cloud keys becomes `mock`. Both cases log a warning naming the
+missing variable.
 
 Upload returns the Cloudinary URL and status `SHORT_TERM`. Promote copies the
 bytes to S3, verifies the sha256 and updates the asset to the S3 URL and

@@ -4,6 +4,7 @@ import { ExternalLink, LogOut, Menu, UserRound } from 'lucide-react';
 import { tokensApi } from '@/modules/tokens/lib/tokensApi';
 import { useAuth } from '@/modules/auth/AuthProvider';
 import { formatTokens } from '@/lib/format';
+import { apiUrl } from '@/lib/api-url';
 import { useUiStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -57,7 +58,7 @@ function MobileNav() {
             </NavLink>
           ))}
           <a
-            href="/docs"
+            href={apiUrl('/docs')}
             target="_blank"
             rel="noreferrer"
             className="mt-1 flex items-center justify-between rounded-md px-2.5 py-2 text-label text-muted-foreground hover:bg-muted"

@@ -1,10 +1,11 @@
 import { lazy } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, redirect } from 'react-router-dom';
 import { AppShell } from '@/components/shared/layout/AppShell';
 import { RequireAdmin, RequireAuth } from '@/components/shared/navigation/Guards';
 import { AccountTypePage } from '@/modules/auth/pages/AccountTypePage';
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
 import { LandingPage } from '@/modules/marketing/pages/LandingPage';
+import { apiUrl } from '@/lib/api-url';
 import { NotFoundPage } from './NotFoundPage';
 
 // Pages are route-split so the first paint does not download the wallet, the
@@ -36,6 +37,17 @@ const UsersPage = lazy(() =>
 
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
+  // Behind nginx or the Vite proxy /docs is served by the API before the SPA
+  // loads. A static host like Vercel has no such proxy, so this route hands the
+  // request to the API host instead of treating it as a protected app screen.
+  {
+    path: '/docs',
+    loader: () => {
+      const target = apiUrl('/docs');
+      return target === '/docs' ? null : redirect(target);
+    },
+    element: <NotFoundPage />,
+  },
   { path: '/welcome', element: <AccountTypePage /> },
   { path: '/login', element: <LoginPage /> },
   {

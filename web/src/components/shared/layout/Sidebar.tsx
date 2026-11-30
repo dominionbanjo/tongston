@@ -4,6 +4,7 @@ import { BookOpen, ExternalLink, LogOut } from 'lucide-react';
 import { tokensApi } from '@/modules/tokens/lib/tokensApi';
 import { useAuth } from '@/modules/auth/AuthProvider';
 import { formatTokens } from '@/lib/format';
+import { apiUrl } from '@/lib/api-url';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -74,7 +75,7 @@ export function Sidebar() {
         </div>
 
         <a
-          href="/docs"
+          href={apiUrl('/docs')}
           target="_blank"
           rel="noreferrer"
           className="flex items-center justify-between rounded px-1 text-caption text-muted-foreground hover:text-foreground"

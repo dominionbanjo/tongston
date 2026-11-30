@@ -5,12 +5,21 @@ import { connectDb, disconnectDb, ensureIndexes } from './core/db';
 import { logger } from './core/logger';
 import { registerJob, startJobRunner, stopJobRunner } from './jobs/runner';
 import { sweepUnawardedRuns } from './modules/ai/service';
+import { getStorageStack } from './modules/media/providers';
 import { purgeExpiredMedia } from './modules/media/service';
 
 async function bootstrap(): Promise<void> {
   await connectDb();
   const indexCounts = await ensureIndexes();
   logger.info({ indexCounts }, 'indexes ready');
+
+  // Resolve storage at boot so a storage misconfiguration shows up in the deploy
+  // log instead of surfacing as a 500 on the first upload.
+  try {
+    getStorageStack();
+  } catch (error) {
+    logger.error({ err: error }, 'storage is misconfigured; media routes will fail');
+  }
 
   registerJob('ai-award-sweeper', env.AI_AWARD_SWEEP_MS, sweepUnawardedRuns);
   registerJob('media-retention', 60 * 60 * 1000, () => purgeExpiredMedia());
