@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../AuthProvider';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,16 @@ export function AccountTypePage() {
 
   return (
     <div className="flex min-h-dvh flex-col items-center bg-background px-4 py-8 sm:justify-center sm:py-12">
+      <div className="mb-6 flex w-full max-w-[680px]">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 text-label text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to overview
+        </Link>
+      </div>
+
       <div className="flex w-full max-w-[680px] flex-col items-center text-center">
         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-md bg-primary text-lg font-bold text-primary-foreground shadow-card">
           T
@@ -82,9 +92,6 @@ export function AccountTypePage() {
       <p className="mt-6 text-center text-caption text-muted-foreground">
         Access is checked by the server on every request. An account can only use the screens its role allows.
       </p>
-      <Link to="/" className="mt-3 text-caption text-muted-foreground hover:text-foreground">
-        ← Back to overview
-      </Link>
     </div>
   );
 }

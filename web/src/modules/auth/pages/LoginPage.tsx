@@ -74,6 +74,16 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh flex-col items-center bg-background px-4 py-8 sm:justify-center sm:py-12">
+      <div className="mb-6 flex w-full max-w-[400px]">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 text-label text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to overview
+        </Link>
+      </div>
+
       <div className="flex w-full max-w-[400px] flex-col items-center text-center">
         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-md bg-primary text-lg font-bold text-primary-foreground shadow-card">
           T
