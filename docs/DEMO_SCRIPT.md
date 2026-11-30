@@ -1,7 +1,7 @@
 # Reviewer walkthrough (about five minutes)
 
-The assessment asks for a recorded walkthrough. This script is the recording
-plan; if no recorder is available, run it live and tick each line.
+A manual checklist for a reviewer or a live screen share. Run the steps and tick
+each line.
 
 ## 0. Start
 

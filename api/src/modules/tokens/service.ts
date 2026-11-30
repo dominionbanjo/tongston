@@ -5,8 +5,14 @@ import type { AuthenticatedUser } from '../../core/auth/types';
 import { env, exchangeRates } from '../../core/config';
 import { AppError } from '../../core/errors';
 import { buildPagination, type Pagination } from '../../core/http/respond';
-import { displayAsset, formatMinorUnits, minorUnitsFromString, tokensToMinorUnits, type MockAsset } from '../../core/money';
-import { isDuplicateKeyError, withTransaction } from '../../core/transaction';
+import {
+  displayAsset,
+  formatMinorUnits,
+  minorUnitsFromString,
+  MOCK_ASSET_DECIMALS,
+  tokensToMinorUnits,
+  type MockAsset,
+} from '../../core/money';import { isDuplicateKeyError, withTransaction } from '../../core/transaction';
 import { scheduleConversionSettlement } from '../../jobs/settleConversion.job';
 import { UserModel } from '../users/model';
 import { applyDebit, recordWithdrawal } from './ledger.service';
@@ -20,9 +26,14 @@ export type ConversionDto = {
   fromToken: string;
   toAsset: MockAsset;
   tokensSpent: number;
+  amount: number;
   exchangeRate: number;
   convertedAmount: string;
   display: string;
+  withdrawnAmount: string;
+  remainingAmount: string;
+  remainingDisplay: string;
+  fullyWithdrawn: boolean;
   txHashMock: string;
   status: string;
   withdrawalTxHash: string | null;
@@ -78,15 +89,24 @@ function titleCase(value: string): string {
 
 function conversionDto(doc: any): ConversionDto {
   const toAsset = doc.toAsset as MockAsset;
+  const totalMinor = minorUnitsFromString(doc.convertedAmount, toAsset);
+  const withdrawnMinor =
+    doc.status === 'WITHDRAWN' && !doc.withdrawnMinor ? totalMinor : Number(doc.withdrawnMinor ?? 0);
+  const remainingMinor = Math.max(0, totalMinor - withdrawnMinor);
   return {
     id: String(doc._id),
     conversionId: String(doc._id),
     fromToken: doc.fromToken ?? 'TWORLD',
     toAsset,
     tokensSpent: doc.tokensSpent,
+    amount: doc.amount ?? doc.tokensSpent,
     exchangeRate: doc.exchangeRate,
     convertedAmount: doc.convertedAmount,
-    display: displayAsset(minorUnitsFromString(doc.convertedAmount, toAsset), toAsset),
+    display: displayAsset(totalMinor, toAsset),
+    withdrawnAmount: formatMinorUnits(withdrawnMinor, toAsset),
+    remainingAmount: formatMinorUnits(remainingMinor, toAsset),
+    remainingDisplay: displayAsset(remainingMinor, toAsset),
+    fullyWithdrawn: remainingMinor <= 0 || doc.status === 'WITHDRAWN',
     txHashMock: doc.txHashMock,
     status: doc.status,
     withdrawalTxHash: doc.withdrawalTxHash ?? null,
@@ -219,6 +239,7 @@ export async function convert(
             fromToken: 'TWORLD',
             toAsset: asset,
             tokensSpent: input.amount,
+            amount: input.amount,
             exchangeRate: rate,
             convertedAmount,
             txHashMock,
@@ -266,6 +287,43 @@ function alreadyWithdrawn(doc: any): AppError {
   );
 }
 
+function parseWithdrawAmount(
+  raw: string | undefined,
+  asset: MockAsset,
+  totalMinor: number,
+  withdrawnMinor: number,
+): { requestedMinor: number; remainingMinor: number } {
+  const available = totalMinor - withdrawnMinor;
+  if (!raw) {
+    return { requestedMinor: available, remainingMinor: 0 };
+  }
+
+  const decimals = MOCK_ASSET_DECIMALS[asset];
+  const fraction = raw.includes('.') ? raw.split('.')[1] ?? '' : '';
+  if (fraction.length > decimals) {
+    throw new AppError('VALIDATION_ERROR', `Use at most ${decimals} decimal places for ${asset}.`, [
+      { path: 'amount', message: `${asset} supports ${decimals} decimal places.` },
+    ]);
+  }
+
+  const requestedMinor = minorUnitsFromString(raw, asset);
+  if (requestedMinor <= 0) {
+    throw new AppError('VALIDATION_ERROR', 'Enter an amount greater than zero.', [
+      { path: 'amount', message: 'The withdrawal amount must be greater than zero.' },
+    ]);
+  }
+  if (requestedMinor > available) {
+    throw new AppError('VALIDATION_ERROR', 'The withdrawal amount is higher than the remaining balance.', [
+      {
+        path: 'amount',
+        message: `At most ${displayAsset(available, asset)} can be withdrawn from this conversion.`,
+      },
+    ]);
+  }
+
+  return { requestedMinor, remainingMinor: available - requestedMinor };
+}
+
 export async function withdraw(
   user: AuthenticatedUser,
   input: WithdrawInput,
@@ -275,7 +333,10 @@ export async function withdraw(
   txHashMock: string;
   conversionId: string;
   withdrawnAt: string;
+  amount: string;
   display: string;
+  remainingAmount: string;
+  fullyWithdrawn: boolean;
 }> {
   const conversion = await repo.findConversionById(input.conversionId);
   if (!conversion) {
@@ -283,7 +344,12 @@ export async function withdraw(
   }
   assertOwnerOrAdmin(user, conversion.userId, 'You can only withdraw your own conversions.');
 
-  if (conversion.status === 'WITHDRAWN' || (conversion.status === 'WITHDRAW_PENDING' && conversion.withdrawalTxHash)) {
+  const asset = conversion.toAsset as MockAsset;
+  const totalMinor = minorUnitsFromString(conversion.convertedAmount, asset);
+  const withdrawnMinor = Number(conversion.withdrawnMinor ?? 0);
+  const availableMinor = totalMinor - withdrawnMinor;
+
+  if (conversion.status === 'WITHDRAWN' || availableMinor <= 0) {
     throw alreadyWithdrawn(conversion);
   }
   if (conversion.status !== 'CONFIRMED') {
@@ -294,46 +360,67 @@ export async function withdraw(
     );
   }
 
-  const asset = conversion.toAsset as MockAsset;
-  const minorUnits = minorUnitsFromString(conversion.convertedAmount, asset);
+  const { requestedMinor, remainingMinor } = parseWithdrawAmount(
+    input.amount,
+    asset,
+    totalMinor,
+    withdrawnMinor,
+  );
+  const nextWithdrawnMinor = withdrawnMinor + requestedMinor;
+  const fullyWithdrawn = nextWithdrawnMinor >= totalMinor;
   const withdrawalTxHash = mockHash();
   const network = titleCase(input.network);
   const withdrawnAt = new Date();
 
   try {
     await withTransaction(async (session) => {
+      const filter: Record<string, unknown> = {
+        _id: conversion._id,
+        status: 'CONFIRMED',
+        $or: [
+          { withdrawnMinor: withdrawnMinor },
+          ...(withdrawnMinor === 0 ? [{ withdrawnMinor: { $exists: false } }] : []),
+        ],
+      };
       const claimed = await ContractConversionModel.findOneAndUpdate(
-        { _id: conversion._id, status: 'CONFIRMED' },
-        { $set: { status: 'WITHDRAW_PENDING', withdrawalTxHash, network } },
+        filter,
+        {
+          $inc: { withdrawnMinor: requestedMinor },
+          $set: {
+            status: fullyWithdrawn ? 'WITHDRAWN' : 'CONFIRMED',
+            withdrawalTxHash,
+            network,
+            withdrawnAt,
+          },
+        },
         { new: true, session },
       );
       if (!claimed) {
         const current = await repo.findConversionById(String(conversion._id));
-        if (current && (current.status === 'WITHDRAWN' || current.withdrawalTxHash)) {
+        const currentAvailable = current
+          ? minorUnitsFromString(current.convertedAmount, asset) - Number(current.withdrawnMinor ?? 0)
+          : 0;
+        if (current && (current.status === 'WITHDRAWN' || currentAvailable <= 0)) {
           throw alreadyWithdrawn(current);
         }
-        throw new AppError('CONVERSION_NOT_SETTLED', 'This conversion is not ready to withdraw.');
+        throw new AppError('CONFLICT', 'The conversion changed while withdrawing. Retry with the remaining amount.');
       }
 
       await recordWithdrawal(session, {
         userId: conversion.userId,
-        amountMinor: minorUnits,
+        amountMinor: requestedMinor,
         asset,
         referenceId: String(conversion._id),
-        idempotencyKey: `withdraw:${String(conversion._id)}`,
+        idempotencyKey: `withdraw:${String(conversion._id)}:${withdrawalTxHash}`,
         metadata: {
           toAsset: asset,
-          display: displayAsset(minorUnits, asset),
+          display: displayAsset(requestedMinor, asset),
+          remainingDisplay: displayAsset(remainingMinor, asset),
+          fullyWithdrawn,
           network,
           withdrawalTxHash,
         },
       });
-
-      await ContractConversionModel.updateOne(
-        { _id: conversion._id },
-        { $set: { status: 'WITHDRAWN', withdrawnAt } },
-        { session },
-      );
     });
   } catch (error) {
     if (isDuplicateKeyError(error)) {
@@ -349,7 +436,10 @@ export async function withdraw(
     txHashMock: withdrawalTxHash,
     conversionId: String(conversion._id),
     withdrawnAt: withdrawnAt.toISOString(),
-    display: displayAsset(minorUnits, asset),
+    amount: displayAsset(requestedMinor, asset),
+    display: displayAsset(requestedMinor, asset),
+    remainingAmount: displayAsset(remainingMinor, asset),
+    fullyWithdrawn,
   };
 }
 

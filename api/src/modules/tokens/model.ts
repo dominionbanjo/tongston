@@ -41,6 +41,9 @@ const contractConversionSchema = new Schema(
     fromToken: { type: String, default: 'TWORLD' },
     toAsset: { type: String, enum: MOCK_ASSETS, required: true },
     tokensSpent: { type: Number, required: true, min: 1, validate: integer },
+    // The assessment calls this `amount`; the project spec calls it
+    // `tokensSpent`. Both are kept in sync for contract compatibility.
+    amount: { type: Number, default: null, min: 1, validate: integer },
     exchangeRate: { type: Number, required: true, min: 1 },
     convertedAmount: { type: String, required: true },
     txHashMock: { type: String, required: true, unique: true },
@@ -48,6 +51,7 @@ const contractConversionSchema = new Schema(
     withdrawalTxHash: { type: String, default: null },
     network: { type: String, default: null },
     withdrawnAt: { type: Date, default: null },
+    withdrawnMinor: { type: Number, default: 0, min: 0, validate: integer },
     idempotencyKey: { type: String, default: null },
     errorCode: { type: String, default: null },
   },

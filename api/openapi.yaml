@@ -78,6 +78,33 @@ paths:
               schema: { $ref: '#/components/schemas/AuthEnvelope' }
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /auth/firebase:
+    post:
+      tags: [Auth]
+      summary: Exchange a verified Firebase ID token for local tokens
+      description: |
+        Verifies the Firebase ID token with Google's public certificates, upserts
+        the account in MongoDB and returns the same JWT pair used by the rest of
+        the API. Requires FIREBASE_PROJECT_ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string }
+      responses:
+        '200':
+          description: Token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthEnvelope' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          description: Firebase is not configured
   /auth/refresh:
     post:
       tags: [Auth]
@@ -463,6 +490,10 @@ paths:
                   type: string
                   enum: [ethereum, polygon, tron]
                   default: ethereum
+                amount:
+                  type: string
+                  description: Optional asset amount. Omit to withdraw the full remaining balance.
+                  example: '0.50'
       responses:
         '200':
           description: Withdrawn
@@ -1063,9 +1094,14 @@ components:
         fromToken: { type: string, example: TWORLD }
         toAsset: { type: string, enum: [MOCK_USDT, MOCK_ETH] }
         tokensSpent: { type: integer }
+        amount: { type: integer }
         exchangeRate: { type: integer }
         convertedAmount: { type: string, example: '1.00' }
         display: { type: string, example: '1.00 MOCK_USDT' }
+        withdrawnAmount: { type: string, example: '0.50' }
+        remainingAmount: { type: string, example: '0.50' }
+        remainingDisplay: { type: string, example: '0.50 MOCK_USDT' }
+        fullyWithdrawn: { type: boolean }
         txHashMock: { type: string, pattern: '^0x[0-9a-f]{64}$' }
         status: { type: string, enum: [PENDING, CONFIRMED, WITHDRAW_PENDING, WITHDRAWN, FAILED] }
         withdrawalTxHash: { type: string, nullable: true }
@@ -1087,7 +1123,10 @@ components:
         txHashMock: { type: string }
         conversionId: { type: string }
         withdrawnAt: { type: string, format: date-time }
-        display: { type: string }
+        amount: { type: string, example: '0.50 MOCK_USDT' }
+        display: { type: string, example: '0.50 MOCK_USDT' }
+        remainingAmount: { type: string, example: '0.50 MOCK_USDT' }
+        fullyWithdrawn: { type: boolean }
     MediaAsset:
       type: object
       properties:

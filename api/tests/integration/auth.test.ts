@@ -179,4 +179,12 @@ describe('auth', () => {
     expect(await verifyPassword('another-pass-123', hash)).toBe(true);
     expect(await verifyPassword('wrong-pass', hash)).toBe(false);
   });
+
+  it('reports Firebase as not configured instead of pretending to verify a token', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/firebase')
+      .send({ idToken: 'a'.repeat(40) });
+    expect(response.status).toBe(503);
+    expect(response.body.error.code).toBe('INTERNAL_ERROR');
+  });
 });

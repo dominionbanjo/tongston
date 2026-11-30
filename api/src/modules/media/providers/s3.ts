@@ -36,10 +36,11 @@ export class S3StorageProvider implements StorageProvider {
   }
 
   private urlFor(key: string): string {
-    return `https://${env.AWS_S3_BUCKET}.s3.${env.AWS_REGION}.amazonaws.com/${key
-      .split('/')
-      .map(encodeURIComponent)
-      .join('/')}`;
+    const encoded = key.split('/').map(encodeURIComponent).join('/');
+    if (env.S3_PUBLIC_BASE_URL) {
+      return `${env.S3_PUBLIC_BASE_URL.replace(/\/$/, '')}/${encoded}`;
+    }
+    return `https://${env.AWS_S3_BUCKET}.s3.${env.AWS_REGION}.amazonaws.com/${encoded}`;
   }
 
   async upload(input: UploadInput): Promise<StoredObject> {

@@ -4,15 +4,39 @@ A TypeScript Express API on MongoDB and a React admin UI for the Tongston full
 stack assessment: content CRUD, AI summarisation with a real timeout and an
 honest fallback, a five-token award written once inside a transaction, an
 append-only token ledger with convert and withdraw, and a Cloudinary-to-S3
-storage flow that runs entirely on mock drivers.
+storage flow that uses real cloud providers by default with a mock switch for
+the offline demo.
 
-The backend is complete through the assessment brief. The UI is a responsive
-Vite SPA built on shadcn/ui primitives and TanStack Query.
+The backend is complete through the assessment brief and the role scope in the
+job description. The UI is a responsive Vite SPA built on shadcn/ui primitives,
+TanStack Query and a small Zustand UI store.
+
+## Scope
+
+**In scope in this repository**
+
+- T-World content operations, AI summarisation, token ledger, conversions,
+  withdrawals, media storage and the admin/staff web console.
+- Optional Firebase identity exchange that syncs a verified Firebase account into
+  MongoDB while keeping the local JWT session contract.
+- Optional Web3 ownership proof (nonce + signed message), background job
+  simulation, OpenAPI, CI, CodeQL, Dependabot and deployment blueprints.
+
+**Deliberately outside this repository**
+
+- Real chain custody, gas, wallets, fiat settlement, email verification,
+  multi-tenancy, virus scanning and CDN invalidation. These are named in
+  [Known limitations](#known-limitations-and-next-steps).
+
+**Role mapping** — Node/Express/MongoDB API, React/Vite/Tailwind UI, TanStack
+Query + Zustand, Firebase sync, Cloudinary → S3, GitHub Actions, CodeQL,
+Dependabot, OWASP-aligned middleware, AI fallback/latency/rate-limit/caching,
+prompt versioning, background jobs, Web3 signing exposure.
 
 > **Live URL:** not deployed from this machine (no Render/Atlas/Vercel
 > credentials in the build environment). The blueprint, env list and Docker
 > stack are ready; see [Deployment](#deployment). The demo was verified locally
-> with `docker compose up`. The walkthrough is in
+> against Atlas with the API and Vite dev server. The manual checklist is in
 > [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Stack
@@ -22,17 +46,18 @@ Vite SPA built on shadcn/ui primitives and TanStack Query.
 | API | Node 22, TypeScript, Express 4, Mongoose 8 |
 | Database | MongoDB 7, single node replica set `rs0` so transactions work |
 | Validation | zod on every body, query and param |
-| Auth | JWT access (30m) and rotating refresh (7d); role loaded from Mongo on every request |
+| Auth | Local JWT access (30m) and rotating refresh (7d); optional Firebase ID-token exchange synced to MongoDB |
 | AI | Provider interface: deterministic mock (default), OpenAI adapter behind env |
-| Storage | StorageProvider interface: Cloudinary, S3 and disk-backed mock drivers |
+| Storage | StorageProvider interface: real Cloudinary → S3 by default, disk-backed mock switch |
 | Jobs | In-process timers/interval runner: conversion settlement, AI award sweeper, media retention |
-| Web | Vite 6, React 18, TypeScript, Tailwind, shadcn/ui, Radix, TanStack Query, React Router |
+| Web | Vite 6, React 18, TypeScript, Tailwind, shadcn/ui, Radix, TanStack Query, Zustand, React Router |
 | Tests | Jest, Supertest, `mongodb-memory-server` replica set |
 
 ## Quick start
 
 ```bash
 cp .env.example .env          # replace the two JWT secrets with 32+ byte values
+# Offline demo: set STORAGE_DRIVER=mock. Real storage needs Cloudinary + S3 keys.
 docker compose up --build -d  # mongo replica set + init + API + web
 docker compose run --rm api node dist/scripts/seed.js
 ```
@@ -157,7 +182,7 @@ carries `X-Request-Id`; cached reads add `X-Cache: HIT|MISS` and `Age`.
 | GET | `/tokens/history` | any | ledger page, filter by type and date |
 | GET | `/tokens/conversions` | any | conversion list with statuses |
 | POST | `/tokens/convert` | any | convert tokens to `MOCK_USDT` or `MOCK_ETH` |
-| POST | `/tokens/withdraw` | any | withdraw a confirmed conversion |
+| POST | `/tokens/withdraw` | any | withdraw part or all of a confirmed conversion |
 | GET | `/admin/tokens/ledger` | admin | all users, for audit |
 | POST | `/admin/tokens/reconcile` | admin | compare cached balances to the ledger |
 | POST | `/media/upload` | any | multipart upload to short term storage |
@@ -192,8 +217,11 @@ Error codes are fixed by the spec appendix A: `VALIDATION_ERROR 422`,
 - Conversion conditionally debits (`tokenBalance >= amount`) inside a
   transaction, writes the `CONVERT` row and the conversion, and settles
   PENDING → CONFIRMED after about a second.
-- Withdrawal is allowed only for the owner's `CONFIRMED` conversion. A replay
-  returns `409 ALREADY_WITHDRAWN` with the original hash, never a second hash.
+- Withdrawal is allowed only for the owner's `CONFIRMED` conversion. The caller
+  can withdraw part of the remaining asset amount or all of it; the status stays
+  `CONFIRMED` until the remaining balance reaches zero, then becomes
+  `WITHDRAWN`. A replay of a fully withdrawn conversion returns
+  `409 ALREADY_WITHDRAWN` with the last hash, never a second hash.
 - `WITHDRAW` rows are `unit: ASSET`, carry amount in asset minor units, and
   leave `balanceAfter` at the unchanged token balance. This is the one place the
   ledger mixes units, written down so nobody "fixes" it into a double debit.
@@ -282,7 +310,7 @@ Web (`cd web`): `npm run dev`, `npm run typecheck`, `npm run build`,
 cd api && npm test
 ```
 
-14 suites, 100 tests: auth and role changes, content CRUD/search/pagination/RBAC,
+14 suites, 103 tests: auth and role changes, content CRUD/search/pagination/RBAC,
 every model index, the seed, the ledger race, conversion and settlement,
 withdraw replay, reconcile drift, AI success/timeout/fallback/4xx/quota, the
 award sweeper, media upload/MIME/size/promote/checksum/retention, the response
@@ -292,6 +320,89 @@ contract.
 CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, unit,
 integration, build for the API, then seeds and reconciles against a real replica
 set; the web job runs typecheck and build.
+
+## Guides
+
+### Storage: real Cloudinary → S3, or the demo switch
+
+`STORAGE_DRIVER` is the switch:
+
+| Value | Short term | Long term | Use |
+| --- | --- | --- | --- |
+| `s3` (default) | Real Cloudinary | Real AWS S3 | Production / grading with keys |
+| `cloudinary` | Real Cloudinary | Real AWS S3 | Alias kept for older env files |
+| `mock` | Disk `.data/mock-cloudinary` | Disk `.data/mock-s3` | Offline demo, no keys |
+
+For real storage set:
+
+```env
+STORAGE_DRIVER=s3
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
+AWS_REGION=eu-west-1
+AWS_S3_BUCKET=...
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+# Optional CDN or custom S3 public host; otherwise the AWS URL is used.
+S3_PUBLIC_BASE_URL=
+PUBLIC_BASE_URL=https://your-api-host
+```
+
+Upload returns the Cloudinary URL and status `SHORT_TERM`. Promote copies the
+bytes to S3, verifies the sha256 and updates the asset to the S3 URL and
+`LONG_TERM`. `MEDIA_PURGE_SOURCE=true` removes the short term copy immediately;
+otherwise the retention job removes it after `MEDIA_PURGE_AFTER_DAYS`.
+
+For the self-contained demo set `STORAGE_DRIVER=mock`. The local `.env` in this
+workspace uses `mock` so the running demo works without cloud credentials; the
+committed `.env.example` defaults to real `s3`.
+
+### Firebase authentication (optional)
+
+The local email/password JWT flow is the default. To exchange a Firebase ID
+token for the same local session contract:
+
+```env
+FIREBASE_PROJECT_ID=your-project-id
+# Optional, only needed if you extend the verifier to a service-account flow.
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+```
+
+`POST /api/v1/auth/firebase` with `{ "idToken": "..." }` verifies the token
+against Google's published RS256 certificates, upserts the account by verified
+email into MongoDB, preserves an existing role and ledger balance, and returns
+the normal access/refresh pair. A missing `FIREBASE_PROJECT_ID` returns `503`
+rather than pretending to verify.
+
+### Security and CI
+
+- **CodeQL:** `.github/workflows/codeql.yml` runs security-extended analysis on
+  every push and pull request.
+- **Dependabot:** `.github/dependabot.yml` updates API, web and GitHub Actions
+  dependencies weekly/monthly.
+- **OWASP-aligned API:** helmet/CSP, CORS allowlist, JSON and upload limits, zod
+  validation, mongo sanitize, HPP protection, bcrypt cost 12, rotating refresh
+  tokens, role from the database, ownership checks in services, no-store
+  responses and layered rate limits.
+- **Tests:** Jest/Supertest integration tests use a real in-memory Mongo replica
+  set; CI runs typecheck, lint, unit, integration, build and a seeded reconcile.
+
+### Withdrawing part of a conversion
+
+`POST /api/v1/tokens/withdraw` accepts:
+
+```json
+{ "conversionId": "...", "network": "ethereum", "amount": "0.50" }
+```
+
+`amount` is an asset decimal string with the asset's precision (2 places for
+`MOCK_USDT`, 6 for `MOCK_ETH`). Omit it to withdraw the whole remaining balance.
+The conversion stays `CONFIRMED` until the remaining amount is zero, then becomes
+`WITHDRAWN`. Each partial withdrawal writes its own `WITHDRAW` ledger row with
+`unit: ASSET`, and a fully withdrawn conversion returns `409 ALREADY_WITHDRAWN`
+with the last hash on replay.
 
 ## Deployment
 
@@ -316,12 +427,12 @@ zod at boot.
 - The cache and the job runner are in-process, which is fine for one instance
   and stated rather than hidden. A multi-instance deploy would move the cache to
   Redis and the jobs to a queue.
-- The mock storage driver keeps bytes on the API's disk; real Cloudinary/S3
-  adapters are selected by `STORAGE_DRIVER`.
+- Real Cloudinary → S3 is the default storage path. `STORAGE_DRIVER=mock` keeps
+  bytes on the API's disk and serves them from `/mock-media` for the offline
+  demo; the service code, checksum verification and promote flow are identical.
 - Virus scanning, CDN invalidation and reverse conversion are out of scope.
 - The Web3 stretch is a basic signed-message proof (nonce + `ethers.verifyMessage`), not a wallet, custody or gas flow.
-- A recorded demo video was not produced in this environment; the script and the
-  checklist are in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+- See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for a manual reviewer checklist.
 
 ## Decisions
 

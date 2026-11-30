@@ -18,6 +18,12 @@ export const convertSchema = z.object({
 export const withdrawSchema = z.object({
   conversionId: objectIdSchema,
   network: z.enum(WITHDRAW_NETWORKS).default('ethereum'),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d+)?$/, 'Enter a positive amount, for example 1.00.')
+    .max(40, 'Amount is too long.')
+    .optional(),
 });
 
 export const historyQuerySchema = z.object({

@@ -29,6 +29,16 @@ export function ConversionTable({
     },
     { key: 'status', header: 'Status', cell: (conversion) => <StatusBadge status={conversion.status} /> },
     {
+      key: 'remaining',
+      header: 'Remaining',
+      mobile: false,
+      cell: (conversion) => (
+        <span className={conversion.fullyWithdrawn ? 'text-muted-foreground' : 'font-medium'}>
+          {conversion.remainingDisplay}
+        </span>
+      ),
+    },
+    {
       key: 'hash',
       header: 'Mock hash',
       mobile: false,

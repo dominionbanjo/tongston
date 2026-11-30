@@ -266,6 +266,93 @@ describe('token wallet, convert, withdraw and reconcile', () => {
     expect(conversions.body.data).toEqual([]);
   });
 
+  it('withdraws a conversion in parts and keeps the remainder available', async () => {
+    await createTestUser({ email: 'partial@example.test', tokenBalance: 300 });
+    const token = await login('partial@example.test');
+
+    const convert = await request(app)
+      .post('/api/v1/tokens/convert')
+      .set('Authorization', bearer(token))
+      .send({ toAsset: 'MOCK_USDT', amount: 200 });
+    const conversionId = convert.body.data.conversionId;
+    await waitForStatus(conversionId, 'CONFIRMED');
+
+    const first = await request(app)
+      .post('/api/v1/tokens/withdraw')
+      .set('Authorization', bearer(token))
+      .send({ conversionId, network: 'ethereum', amount: '0.50' });
+
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({
+      status: 'SUCCESS',
+      amount: '0.50 MOCK_USDT',
+      remainingAmount: '1.50 MOCK_USDT',
+      fullyWithdrawn: false,
+    });
+
+    const partly = await ContractConversionModel.findById(conversionId).lean();
+    expect(partly?.status).toBe('CONFIRMED');
+    expect(partly?.withdrawnMinor).toBe(50);
+
+    const second = await request(app)
+      .post('/api/v1/tokens/withdraw')
+      .set('Authorization', bearer(token))
+      .send({ conversionId, network: 'ethereum', amount: '1.50' });
+
+    expect(second.status).toBe(200);
+    expect(second.body.data).toMatchObject({
+      amount: '1.50 MOCK_USDT',
+      remainingAmount: '0.00 MOCK_USDT',
+      fullyWithdrawn: true,
+    });
+
+    const fully = await ContractConversionModel.findById(conversionId).lean();
+    expect(fully?.status).toBe('WITHDRAWN');
+    expect(fully?.withdrawnMinor).toBe(200);
+
+    const rows = await TokenTransactionModel.find({ type: 'WITHDRAW', referenceId: conversionId }).lean();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.amount).sort((a, b) => a - b)).toEqual([50, 150]);
+
+    const replay = await request(app)
+      .post('/api/v1/tokens/withdraw')
+      .set('Authorization', bearer(token))
+      .send({ conversionId, network: 'ethereum' });
+    expect(replay.status).toBe(409);
+    expect(replay.body.error.code).toBe('ALREADY_WITHDRAWN');
+
+    const list = await request(app)
+      .get('/api/v1/tokens/conversions')
+      .set('Authorization', bearer(token));
+    expect(list.body.data[0]).toMatchObject({
+      remainingAmount: '0.00',
+      fullyWithdrawn: true,
+    });
+  });
+
+  it('rejects a withdrawal above the remaining amount, zero, or too many decimals', async () => {
+    await createTestUser({ email: 'withdrawvalidate@example.test', tokenBalance: 300 });
+    const token = await login('withdrawvalidate@example.test');
+
+    const convert = await request(app)
+      .post('/api/v1/tokens/convert')
+      .set('Authorization', bearer(token))
+      .send({ toAsset: 'MOCK_USDT', amount: 100 });
+    const conversionId = convert.body.data.conversionId;
+    await waitForStatus(conversionId, 'CONFIRMED');
+
+    for (const amount of ['2.00', '0', '0.001']) {
+      const response = await request(app)
+        .post('/api/v1/tokens/withdraw')
+        .set('Authorization', bearer(token))
+        .send({ conversionId, network: 'ethereum', amount });
+      expect(response.status).toBe(422);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    expect(await TokenTransactionModel.countDocuments({ type: 'WITHDRAW' })).toBe(0);
+  });
+
   it('reports zero drift, then reports tampering without repairing it', async () => {
     const admin = await createTestUser({ email: 'audit@example.test', role: 'admin', tokenBalance: 0 });
     await awardTokens({ userId: admin.id, amount: 100, source: 'MANUAL', idempotencyKey: 'test:audit:1' });

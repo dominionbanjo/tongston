@@ -5,10 +5,12 @@ export function Logo({
   compact = false,
   className,
   to = '/content',
+  subtitle = 'Admin console',
 }: {
   compact?: boolean;
   className?: string;
   to?: string;
+  subtitle?: string;
 }) {
   return (
     <Link to={to} className={cn('flex items-center gap-2.5', className)}>
@@ -18,7 +20,7 @@ export function Logo({
       {!compact ? (
         <div className="min-w-0">
           <p className="truncate text-h3 font-semibold leading-5 tracking-tight">T-World</p>
-          <p className="truncate text-caption text-muted-foreground">Admin console</p>
+          <p className="truncate text-caption text-muted-foreground">{subtitle}</p>
         </div>
       ) : null}
     </Link>

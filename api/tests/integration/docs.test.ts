@@ -15,6 +15,7 @@ const REQUIRED_PATHS = [
   '/auth/register',
   '/auth/login',
   '/auth/refresh',
+  '/auth/firebase',
   '/auth/me',
   '/content',
   '/content/{id}',

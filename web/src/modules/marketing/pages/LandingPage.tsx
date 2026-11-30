@@ -74,7 +74,7 @@ export function LandingPage() {
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="mx-auto flex h-16 w-full max-w-shell items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <Logo to="/" />
+          <Logo to="/" subtitle="Module service" />
           <nav className="hidden items-center gap-5 text-label text-muted-foreground md:flex">
             <a href="#platform" className="hover:text-foreground">
               Platform
@@ -134,7 +134,7 @@ export function LandingPage() {
                   ['12', 'content items'],
                   ['14', 'seeded runs'],
                   ['20', 'ledger rows'],
-                  ['100', 'API tests'],
+                  ['103', 'API tests'],
                 ].map(([value, label]) => (
                   <div key={label}>
                     <dt className="text-h2 font-semibold tabular-nums">{value}</dt>

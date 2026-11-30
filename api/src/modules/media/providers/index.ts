@@ -15,12 +15,11 @@ let stack: StorageStack | null = null;
 /**
  * Resolves the two ends of the storage flow from one env key.
  *
- * mock:       disk backed "Cloudinary" to disk backed "MOCK_S3", no keys needed
- * cloudinary: real Cloudinary to disk backed S3 simulation
- * s3:         real Cloudinary to real S3
+ * s3 / cloudinary: real Cloudinary short term to real S3 long term
+ * mock:            disk backed simulation, the offline demo switch
  *
- * The provider values recorded on the asset are the honest simulation names, so
- * the UI can show CLOUDINARY -> MOCK_S3 with no cloud account.
+ * The default is real storage. Set STORAGE_DRIVER=mock for the self-contained
+ * demo with no cloud keys.
  */
 export function getStorageStack(): StorageStack {
   if (stack) return stack;
@@ -30,15 +29,6 @@ export function getStorageStack(): StorageStack {
       shortTerm: new MockStorageProvider('CLOUDINARY', 'mock-cloudinary'),
       longTerm: new MockStorageProvider('MOCK_S3', 'mock-s3'),
       mock: true,
-    };
-    return stack;
-  }
-
-  if (env.STORAGE_DRIVER === 'cloudinary') {
-    stack = {
-      shortTerm: new CloudinaryStorageProvider(),
-      longTerm: new MockStorageProvider('MOCK_S3', 'mock-s3'),
-      mock: false,
     };
     return stack;
   }

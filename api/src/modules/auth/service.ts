@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { AppError } from '../../core/errors';
+import { verifyFirebaseIdToken } from '../../core/auth/firebase';
 import {
   BCRYPT_COST,
   hashPassword,
@@ -97,6 +99,30 @@ export async function login(input: LoginInput): Promise<AuthResult> {
   const valid = await verifyPassword(input.password, user.passwordHash);
   if (!valid) {
     throw AppError.unauthenticated('Email or password is incorrect.');
+  }
+
+  return { user: toPublicUser(user), tokens: await issueTokens(user) };
+}
+
+/**
+ * Firebase identity exchange: verify the ID token, then upsert the account in
+ * MongoDB and issue the same local JWT pair the rest of the API uses. The role
+ * and balance of an existing account are preserved, so Firebase never resets a
+ * user's ledger state.
+ */
+export async function firebaseLogin(idToken: string): Promise<AuthResult> {
+  const identity = await verifyFirebaseIdToken(idToken);
+  let user = await UserModel.findOne({ email: identity.email });
+
+  if (!user) {
+    const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
+    user = await UserModel.create({
+      email: identity.email,
+      name: identity.name ?? identity.email.split('@')[0],
+      passwordHash,
+      role: 'user',
+      tokenBalance: 0,
+    });
   }
 
   return { user: toPublicUser(user), tokens: await issueTokens(user) };

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { sendData } from '../../core/http/respond';
 import * as authService from './service';
-import type { LoginInput, RefreshInput, RegisterInput } from './schemas';
+import type { FirebaseInput, LoginInput, RefreshInput, RegisterInput } from './schemas';
 
 export async function register(req: Request, res: Response): Promise<void> {
   const result = await authService.register(req.body as RegisterInput);
@@ -10,6 +10,11 @@ export async function register(req: Request, res: Response): Promise<void> {
 
 export async function login(req: Request, res: Response): Promise<void> {
   const result = await authService.login(req.body as LoginInput);
+  sendData(req, res, result);
+}
+
+export async function firebase(req: Request, res: Response): Promise<void> {
+  const result = await authService.firebaseLogin((req.body as FirebaseInput).idToken);
   sendData(req, res, result);
 }
 

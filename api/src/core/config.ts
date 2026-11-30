@@ -28,6 +28,10 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('30m'),
   REFRESH_TOKEN_TTL: z.string().default('7d'),
 
+  FIREBASE_PROJECT_ID: z.string().optional().default(''),
+  FIREBASE_CLIENT_EMAIL: z.string().optional().default(''),
+  FIREBASE_PRIVATE_KEY: z.string().optional().default(''),
+
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   BODY_LIMIT: z.string().default('1mb'),
   RATE_LIMIT_ENABLED: booleanString.default('true'),
@@ -43,7 +47,7 @@ const envSchema = z.object({
   OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
 
-  STORAGE_DRIVER: z.enum(['mock', 'cloudinary', 's3']).default('mock'),
+  STORAGE_DRIVER: z.enum(['mock', 'cloudinary', 's3']).default('s3'),
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
   CLOUDINARY_API_KEY: z.string().optional().default(''),
   CLOUDINARY_API_SECRET: z.string().optional().default(''),
@@ -51,6 +55,7 @@ const envSchema = z.object({
   AWS_S3_BUCKET: z.string().optional().default(''),
   AWS_ACCESS_KEY_ID: z.string().optional().default(''),
   AWS_SECRET_ACCESS_KEY: z.string().optional().default(''),
+  S3_PUBLIC_BASE_URL: z.string().optional().default(''),
   MEDIA_PURGE_SOURCE: booleanString.default('false'),
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   MEDIA_PURGE_AFTER_DAYS: z.coerce.number().int().positive().default(7),

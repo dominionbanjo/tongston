@@ -18,7 +18,7 @@ export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r bg-card md:flex">
       <div className="flex h-16 items-center border-b px-4">
-        <Logo />
+        <Logo subtitle={isAdmin ? 'Admin console' : 'Staff workspace'} />
       </div>
 
       <div className="px-4 pb-2 pt-4 text-caption font-semibold uppercase tracking-[0.08em] text-muted-foreground">

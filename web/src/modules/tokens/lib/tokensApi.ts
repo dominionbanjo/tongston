@@ -24,7 +24,7 @@ export const tokensApi = {
       (response) => response.data,
     ),
 
-  withdraw: (body: { conversionId: string; network: string }) =>
+  withdraw: (body: { conversionId: string; network: string; amount?: string }) =>
     request<Envelope<WithdrawResult>>('/tokens/withdraw', { method: 'POST', body }).then(
       (response) => response.data,
     ),

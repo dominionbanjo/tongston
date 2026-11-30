@@ -10,6 +10,7 @@ import { usePageMeta } from '@/lib/use-page-meta';
 import { PageHeader } from '@/components/shared/navigation/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -33,6 +34,7 @@ export function WithdrawPage() {
   const client = useQueryClient();
   const [conversionId, setConversionId] = useState('');
   const [network, setNetwork] = useState('ethereum');
+  const [amount, setAmount] = useState('');
   const [result, setResult] = useState<WithdrawResult | null>(null);
 
   const conversions = useQuery({
@@ -46,16 +48,42 @@ export function WithdrawPage() {
 
   const available = conversions.data?.items ?? [];
   const selected = available.find((conversion) => conversion.id === conversionId) ?? available[0];
+  const decimals = selected?.toAsset === 'MOCK_ETH' ? 6 : 2;
+  const remaining = Number(selected?.remainingAmount ?? 0);
+  const parsedAmount = Number(amount);
+  const amountError = !selected
+    ? null
+    : !/^\d+(\.\d+)?$/.test(amount.trim()) || !Number.isFinite(parsedAmount) || parsedAmount <= 0
+      ? 'Enter an amount greater than zero.'
+      : amount.includes('.') && (amount.split('.')[1]?.length ?? 0) > decimals
+        ? `${selected.toAsset} supports ${decimals} decimal places.`
+        : parsedAmount > remaining
+          ? `You can withdraw at most ${selected.remainingDisplay}.`
+          : null;
 
   useEffect(() => {
     if (!conversionId && available[0]) setConversionId(available[0].id);
   }, [available, conversionId]);
 
+  useEffect(() => {
+    if (selected) setAmount(selected.remainingAmount);
+    // Reset the input when the chosen conversion or its remaining balance changes.
+  }, [selected?.id, selected?.remainingAmount]);
+
   const withdraw = useMutation({
-    mutationFn: () => tokensApi.withdraw({ conversionId: selected?.id ?? '', network }),
+    mutationFn: () =>
+      tokensApi.withdraw({
+        conversionId: selected?.id ?? '',
+        network,
+        amount: amount.trim(),
+      }),
     onSuccess: async (data) => {
       setResult(data);
-      toast.success(`Withdrawn ${data.display}`);
+      toast.success(
+        data.fullyWithdrawn
+          ? `Withdrew ${data.amount}`
+          : `Withdrew ${data.amount}; ${data.remainingAmount} remains`,
+      );
       await Promise.all([
         client.invalidateQueries({ queryKey: ['conversions'] }),
         client.invalidateQueries({ queryKey: ['balance'] }),
@@ -78,7 +106,7 @@ export function WithdrawPage() {
       <PageHeader
         breadcrumb={[{ label: 'Wallet', to: '/wallet' }, { label: 'Withdraw' }]}
         title="Withdraw converted assets"
-        description="Only CONFIRMED conversions can be withdrawn. A second attempt returns the original hash, so the call is safe to retry."
+        description="Choose how much of a confirmed conversion to withdraw. The rest stays available until the conversion is fully withdrawn."
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -130,11 +158,51 @@ export function WithdrawPage() {
                   </Select>
                 </FormField>
 
+                <FormField
+                  label={`Amount (${selected?.toAsset ?? 'asset'})`}
+                  htmlFor="withdraw-amount"
+                  hint={selected ? `Available to withdraw: ${selected.remainingDisplay}` : undefined}
+                  error={amountError ?? undefined}
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      id="withdraw-amount"
+                      inputMode="decimal"
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))}
+                      placeholder={selected?.remainingAmount ?? '0.00'}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      disabled={!selected}
+                      onClick={() => selected && setAmount(selected.remainingAmount)}
+                    >
+                      Withdraw all
+                    </Button>
+                  </div>
+                </FormField>
+
                 {selected ? (
                   <dl className="grid gap-2 rounded-md border bg-muted/30 p-3 text-label sm:grid-cols-2">
                     <div>
-                      <dt className="text-muted-foreground">Amount</dt>
-                      <dd className="font-semibold">{selected.display}</dd>
+                      <dt className="text-muted-foreground">Available</dt>
+                      <dd className="font-semibold">{selected.remainingDisplay}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Withdrawing</dt>
+                      <dd className="font-semibold">
+                        {amountError || !amount ? '—' : `${amount} ${selected.toAsset}`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Remaining after</dt>
+                      <dd className="tabular-nums">
+                        {amountError || !Number.isFinite(parsedAmount)
+                          ? '—'
+                          : `${Math.max(0, remaining - parsedAmount).toFixed(decimals)} ${selected.toAsset}`}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-muted-foreground">Tokens spent</dt>
@@ -156,18 +224,18 @@ export function WithdrawPage() {
                 <div className="flex items-start gap-2 rounded-md border border-warn/20 bg-warn-soft px-2.5 py-2 text-caption text-warn">
                   <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
-                    The withdraw step writes a WITHDRAW ledger row with unit ASSET and leaves the token balance
-                    unchanged. Replaying returns 409 with the original hash.
+                    Each withdrawal writes a WITHDRAW ledger row with unit ASSET and leaves the token balance
+                    unchanged. A fully withdrawn conversion returns 409 with the last hash on replay.
                   </span>
                 </div>
 
                 <Button
                   loading={withdraw.isPending}
-                  disabled={!selected}
+                  disabled={!selected || Boolean(amountError)}
                   onClick={() => withdraw.mutate()}
                   className="w-full sm:w-auto"
                 >
-                  <Landmark /> Confirm withdrawal
+                  <Landmark /> Withdraw {amountError || !amount ? 'assets' : amount}
                 </Button>
               </>
             )}
@@ -187,6 +255,14 @@ export function WithdrawPage() {
                   <Badge variant="success">SUCCESS</Badge>
                 </div>
                 <Separator />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Amount</span>
+                  <span className="font-medium">{lastWithdrawal.display}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Remaining</span>
+                  <span className="font-medium">{lastWithdrawal.remainingAmount}</span>
+                </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Network</span>
                   <span className="font-medium">{lastWithdrawal.network ?? 'Ethereum'}</span>

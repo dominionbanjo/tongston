@@ -112,9 +112,14 @@ export type Conversion = {
   fromToken: string;
   toAsset: 'MOCK_USDT' | 'MOCK_ETH';
   tokensSpent: number;
+  amount: number;
   exchangeRate: number;
   convertedAmount: string;
   display: string;
+  withdrawnAmount: string;
+  remainingAmount: string;
+  remainingDisplay: string;
+  fullyWithdrawn: boolean;
   txHashMock: string;
   status: ConversionStatus;
   withdrawalTxHash: string | null;
@@ -131,7 +136,10 @@ export type WithdrawResult = {
   txHashMock: string;
   conversionId: string;
   withdrawnAt: string;
+  amount: string;
   display: string;
+  remainingAmount: string;
+  fullyWithdrawn: boolean;
 };
 
 export type MediaAsset = {

@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, LogOut, Menu, UserRound } from 'lucide-react';
 import { tokensApi } from '@/modules/tokens/lib/tokensApi';
 import { useAuth } from '@/modules/auth/AuthProvider';
 import { formatTokens } from '@/lib/format';
+import { useUiStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,8 @@ import { NAV_ITEMS } from './navItems';
 
 function MobileNav() {
   const { user, isAdmin, signOut } = useAuth();
-  const [open, setOpen] = useState(false);
+  const open = useUiStore((state) => state.mobileNavOpen);
+  const setOpen = useUiStore((state) => state.setMobileNavOpen);
   const balance = useQuery({ queryKey: ['balance'], queryFn: tokensApi.balance });
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
 
@@ -34,7 +35,7 @@ function MobileNav() {
       <SheetContent side="left" className="flex w-[280px] flex-col p-0">
         <SheetHeader className="border-b">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <Logo />
+          <Logo subtitle={isAdmin ? 'Admin console' : 'Staff workspace'} />
         </SheetHeader>
         <nav className="flex flex-col gap-0.5 px-2.5 py-3">
           {items.map((item) => (
