@@ -13,8 +13,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 4000
       - key: LOG_LEVEL
         value: info
       - key: RATE_LIMIT_ENABLED
