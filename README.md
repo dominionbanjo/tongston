@@ -327,8 +327,8 @@ set; the web job runs typecheck and build.
 
 | Value | Short term | Long term | Use |
 | --- | --- | --- | --- |
-| `s3` (default) | Real Cloudinary | Real AWS S3 | Production / grading with keys |
-| `cloudinary` | Real Cloudinary | Real AWS S3 | Alias kept for older env files |
+| `s3` (default) | Real Cloudinary | Real AWS S3 | Production / full cloud |
+| `cloudinary` | Real Cloudinary | Local mock S3 | Cloudinary credentials only; promote still works |
 | `mock` | Disk `.data/mock-cloudinary` | Disk `.data/mock-s3` | Offline demo, no keys |
 
 For real storage set:
@@ -346,6 +346,11 @@ AWS_SECRET_ACCESS_KEY=...
 S3_PUBLIC_BASE_URL=
 PUBLIC_BASE_URL=https://your-api-host
 ```
+
+If you only have Cloudinary credentials, use `STORAGE_DRIVER=cloudinary`. Uploads
+still go to real Cloudinary and promote copies to a **local** mock S3 folder, so
+it works without AWS keys. On Render that long-term copy is ephemeral; switch to
+`s3` when you need durable long-term storage.
 
 Upload returns the Cloudinary URL and status `SHORT_TERM`. Promote copies the
 bytes to S3, verifies the sha256 and updates the asset to the S3 URL and

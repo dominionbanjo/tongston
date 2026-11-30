@@ -288,7 +288,7 @@ export async function promote(_user: AuthenticatedUser, id: string): Promise<Pro
     throw new AppError('CONFLICT', 'This asset is already being promoted.');
   }
 
-  if (stack.mock) {
+  if (stack.syncPromotion) {
     const promoted = await runPromotion(id);
     return { asset: promoted, completed: true, statusCode: 200 };
   }
